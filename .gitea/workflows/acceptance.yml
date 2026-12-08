@@ -118,9 +118,31 @@ jobs:
       # billed clusters). The run recipe is in
       # internal/resource/kubernetes_cluster/resource_acc_test.go —
       # never opt in HERE without also raising this job's 30m go-test timeout.
+      # Without TF_ACC_TERRAFORM_PATH, terraform-plugin-testing downloads the
+      # LATEST terraform via hc-install, verified only by HashiCorp's GPG key
+      # (exposed 2026-12-05), into a job holding a live API key. Install the
+      # pinned build instead: same version + SHA256SUMS digest as docs.yml
+      # (rationale there); a Renovate bump reds both until the digest moves.
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          # renovate: datasource=github-releases depName=hashicorp/terraform
+          TERRAFORM_VERSION=1.17.3
+          TERRAFORM_SUMS_SHA256=92ec4765278c56e0bdb4c2bfca371ecae68893987fc9d84df69d272e2732896b
+          base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
+          zip="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/${zip}" -o "/tmp/${zip}"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" -o /tmp/terraform.sums
+          echo "${TERRAFORM_SUMS_SHA256}  /tmp/terraform.sums" | sha256sum -c -
+          ( cd /tmp && grep " ${zip}\$" terraform.sums | sha256sum -c - )
+          python3 -m zipfile -e "/tmp/${zip}" /usr/local/bin/
+          chmod +x /usr/local/bin/terraform
+          terraform version
+
       - name: Run acceptance tests
         run: TF_ACC=1 go test -v -timeout 30m -count=1 ./internal/...
         env:
+          TF_ACC_TERRAFORM_PATH: /usr/local/bin/terraform
           FROSTMOLN_TEST_IMAGE_NAME: "Ubuntu 24.04"
           FROSTMOLN_TEST_FLAVOR_NAME: "gp1.small"
 

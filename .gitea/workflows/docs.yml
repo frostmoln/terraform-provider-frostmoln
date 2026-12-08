@@ -30,17 +30,25 @@ jobs:
       # anchor-runner image, so install a pinned build. The image has no `unzip`
       # (minimal base), so extract with python3 (baked in) — zipfile -e drops the
       # stored exec bit, hence the chmod.
-      # ponytail: integrity = pinned version + SHA256SUMS check over HTTPS; add
-      # GPG-signature verification against HashiCorp's pinned key if CDN tamper
-      # (not just corruption / wrong-file) is in scope.
+      # Integrity: the pinned digest is the sha256 OF HashiCorp's SHA256SUMS
+      # file for this exact version, and the zip is checked against the entry
+      # inside it. TLS and a GPG signature alone are not enough: HashiCorp's
+      # release signing keys and an Artifactory token were exposed on
+      # 2026-12-05, so a swapped zip + SUMS (+ signature) for an existing
+      # version would pass. Renovate bumps TERRAFORM_VERSION and NOT the digest,
+      # so a bump reds this step until the digest moves in the same PR
+      # (fail-closed; the reviewer sees both). Same pattern as tfconvert's CI.
       - name: Install Terraform
         run: |
+          set -euo pipefail
           # renovate: datasource=github-releases depName=hashicorp/terraform
           TERRAFORM_VERSION=1.17.3
+          TERRAFORM_SUMS_SHA256=92ec4765278c56e0bdb4c2bfca371ecae68893987fc9d84df69d272e2732896b
           base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
           zip="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
           curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/${zip}" -o "/tmp/${zip}"
           curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" -o /tmp/terraform.sums
+          echo "${TERRAFORM_SUMS_SHA256}  /tmp/terraform.sums" | sha256sum -c -
           ( cd /tmp && grep " ${zip}\$" terraform.sums | sha256sum -c - )
           python3 -m zipfile -e "/tmp/${zip}" /usr/local/bin/
           chmod +x /usr/local/bin/terraform
