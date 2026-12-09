@@ -344,7 +344,7 @@ func validateConfig(t *testing.T, requireTLS types.Bool, restore types.Object) d
 	plan := buildPlan(t, m)
 	resp := &resource.ValidateConfigResponse{}
 	NewResource().(resource.ResourceWithValidateConfig).ValidateConfig(context.Background(),
-		resource.ValidateConfigRequest{Config: tfsdk.Config{Schema: plan.Schema, Raw: plan.Raw}}, resp)
+		resource.ValidateConfigRequest{Config: tfsdk.Config(plan)}, resp)
 	return resp.Diagnostics
 }
 
@@ -483,7 +483,7 @@ func TestModifyPlan_RequireTLSWithRestoreFromRefusedOnCreate(t *testing.T) {
 		m.RequireTLS = requireTLS
 		m.RestoreFrom = restore
 		plan := buildPlan(t, m)
-		cfg := tfsdk.Config{Schema: plan.Schema, Raw: plan.Raw}
+		cfg := tfsdk.Config(plan)
 		resp := resource.ModifyPlanResponse{Plan: plan}
 		NewResource().(*postgresInstanceResource).ModifyPlan(context.Background(),
 			resource.ModifyPlanRequest{Plan: plan, State: emptyState(t), Config: cfg}, &resp)

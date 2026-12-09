@@ -549,11 +549,11 @@ func withExtensionSetDefaults(m PostgresInstanceModel) PostgresInstanceModel {
 // single model and use it for both, which is what a configuration that omits
 // nothing looks like. A test that needs the two to differ builds its own config.
 func createRequest(plan tfsdk.Plan) resource.CreateRequest {
-	return resource.CreateRequest{Plan: plan, Config: tfsdk.Config{Schema: plan.Schema, Raw: plan.Raw}}
+	return resource.CreateRequest{Plan: plan, Config: tfsdk.Config(plan)}
 }
 
 func updateRequest(plan tfsdk.Plan, state tfsdk.State) resource.UpdateRequest {
-	return resource.UpdateRequest{Plan: plan, State: state, Config: tfsdk.Config{Schema: plan.Schema, Raw: plan.Raw}}
+	return resource.UpdateRequest{Plan: plan, State: state, Config: tfsdk.Config(plan)}
 }
 
 func buildState(t *testing.T, model PostgresInstanceModel) tfsdk.State {

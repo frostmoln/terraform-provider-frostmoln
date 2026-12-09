@@ -143,9 +143,11 @@ func TestS3CredentialCreate(t *testing.T) {
 			// provider declares, so a wrong tag (the `id`-vs-`accessKeyId`
 			// bug) could never turn a test red. Shape mirrors
 			// storage/internal/domain/credential.go.
-			fmt.Fprintf(w, `{"accessKeyId":"cred-abc","name":%q,"description":%q,`+
+			if _, err := fmt.Fprintf(w, `{"accessKeyId":"cred-abc","name":%q,"description":%q,`+
 				`"secretAccessKey":"generated-secret-key","status":"active",`+ // pragma: allowlist secret
-				`"createdAt":"2025-06-01T12:00:00Z"}`, req.Name, req.Description)
+				`"createdAt":"2025-06-01T12:00:00Z"}`, req.Name, req.Description); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -404,9 +406,11 @@ func TestS3CredentialResource_Create_TFSDK(t *testing.T) {
 		switch {
 		case r.Method == http.MethodPost && r.URL.Path == "/v1/tenants/tenant-456/credentials":
 			w.WriteHeader(http.StatusCreated)
-			fmt.Fprint(w, `{"accessKeyId":"cred-abc","name":"test-cred","description":"test",`+
+			if _, err := fmt.Fprint(w, `{"accessKeyId":"cred-abc","name":"test-cred","description":"test",`+
 				`"secretAccessKey":"generated-secret","status":"active",`+ // pragma: allowlist secret
-				`"createdAt":"2025-06-01T12:00:00Z"}`)
+				`"createdAt":"2025-06-01T12:00:00Z"}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -507,8 +511,10 @@ func TestS3CredentialResource_Read_TFSDK(t *testing.T) {
 		case r.Method == http.MethodGet && r.URL.Path == "/v1/tenants/tenant-456/credentials/cred-abc":
 			// "id" is a decoy: the API does not send it, and the provider must
 			// not read it.
-			fmt.Fprint(w, `{"id":"WRONG-ID","accessKeyId":"cred-abc","name":"test-cred",`+
-				`"status":"active","createdAt":"2025-06-01T12:00:00Z"}`)
+			if _, err := fmt.Fprint(w, `{"id":"WRONG-ID","accessKeyId":"cred-abc","name":"test-cred",`+
+				`"status":"active","createdAt":"2025-06-01T12:00:00Z"}`); err != nil {
+				t.Errorf("write response: %v", err)
+			}
 		default:
 			t.Errorf("unexpected request: %s %s", r.Method, r.URL.Path)
 			w.WriteHeader(http.StatusNotFound)
@@ -895,8 +901,10 @@ func TestS3CredentialResource_Delete_EmptyID_Errors(t *testing.T) {
 func TestS3CredentialResource_Create_NoAccessKeyID_Errors(t *testing.T) {
 	server := s3CredMeServer(t, func(w http.ResponseWriter, r *http.Request) {
 		w.WriteHeader(http.StatusCreated)
-		fmt.Fprint(w, `{"name":"test-cred","secretAccessKey":"generated-secret",`+ // pragma: allowlist secret
-			`"status":"active","createdAt":"2025-06-01T12:00:00Z"}`)
+		if _, err := fmt.Fprint(w, `{"name":"test-cred","secretAccessKey":"generated-secret",`+ // pragma: allowlist secret
+			`"status":"active","createdAt":"2025-06-01T12:00:00Z"}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	})
 	defer server.Close()
 
@@ -933,7 +941,9 @@ func TestS3CredentialResource_Create_NoAccessKeyID_Errors(t *testing.T) {
 // A body that is not the requested credential must not rewrite state's id.
 func TestS3CredentialResource_Read_IDMismatch_Errors(t *testing.T) {
 	server := s3CredMeServer(t, func(w http.ResponseWriter, r *http.Request) {
-		fmt.Fprint(w, `{"accessKeyId":"cred-other","name":"other","status":"active","createdAt":"2025-05-01T10:00:00Z"}`)
+		if _, err := fmt.Fprint(w, `{"accessKeyId":"cred-other","name":"other","status":"active","createdAt":"2025-05-01T10:00:00Z"}`); err != nil {
+			t.Errorf("write response: %v", err)
+		}
 	})
 	defer server.Close()
 

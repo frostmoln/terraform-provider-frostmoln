@@ -76,7 +76,7 @@ func TestSchemaTLSEnabledIsReadOnly(t *testing.T) {
 // configOf is the configuration a plan was made from, for an Update test whose
 // configuration sets exactly what the plan holds.
 func configOf(plan tfsdk.Plan) tfsdk.Config {
-	return tfsdk.Config{Schema: plan.Schema, Raw: plan.Raw}
+	return tfsdk.Config(plan)
 }
 
 // failOnAnyRequest is a server that records (and fails on) every request.
