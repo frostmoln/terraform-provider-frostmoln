@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.108.1] - 2026-12-10
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.68 (#969)
+- *(lint)* Lint the whole tree with golangci-lint-full (#977)
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.69 (#979)
+- *(iam_policy)* Fold network:dns-records FRNs like dns-zones (#981)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency hashicorp/terraform to v1.17.3 (#965)
+- *(deps)* Update dependency frostmoln/workflows to v0.23.1 (#967)
+- *(deps)* Update dependency goreleaser/goreleaser to v2.20.4 (#971)
+- Pin terraform's SHA256SUMS digest and stop acceptance tests downloading the latest (#973)
+- *(deps)* Update dependency goreleaser/goreleaser to v2.20.5 (#975)
+
 ## [0.108.0] - 2026-12-04
 
 ### 🚀 Features
