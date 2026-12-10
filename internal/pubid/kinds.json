@@ -388,6 +388,10 @@
       "prefix": "mq"
     },
     {
+      "noun": "network:dns-records",
+      "prefix": "dnz"
+    },
+    {
       "noun": "network:dns-zones",
       "prefix": "dnz"
     },
