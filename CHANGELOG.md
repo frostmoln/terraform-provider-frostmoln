@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.109.0] - 2026-12-12
+
+### 🚀 Features
+
+- *(kubernetes)* Add outside_window_from to the cluster data source's pending updates (#991)
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.70 (#985)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency frostmoln/workflows to v0.23.2 (#983)
+- *(deps)* Update module golang.org/x/net to v0.64.0 [security] (#987)
+- *(deps)* Update pre-commit hook golangci/golangci-lint to v2.16.0 (#989)
+
 ## [0.108.1] - 2026-12-10
 
 ### 🐛 Bug Fixes
