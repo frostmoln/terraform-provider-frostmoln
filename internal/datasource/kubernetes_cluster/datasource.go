@@ -113,8 +113,9 @@ var (
 		"time_zone":      types.StringType,
 	}
 	maintenancePendingAttrTypes = map[string]attr.Type{
-		"kind":     types.StringType,
-		"deadline": types.StringType,
+		"kind":                types.StringType,
+		"deadline":            types.StringType,
+		"outside_window_from": types.StringType,
 	}
 	maintenanceAttrTypes = map[string]attr.Type{
 		"enforced":          types.BoolType,
@@ -136,8 +137,9 @@ type apiMaintenance struct {
 	Enforced        bool   `json:"enforced"`
 	NextWindowStart string `json:"nextWindowStart,omitempty"`
 	Pending         []struct {
-		Kind     string `json:"kind"`
-		Deadline string `json:"deadline,omitempty"`
+		Kind              string `json:"kind"`
+		Deadline          string `json:"deadline,omitempty"`
+		OutsideWindowFrom string `json:"outsideWindowFrom,omitempty"`
 	} `json:"pending"`
 }
 
@@ -375,13 +377,17 @@ func (d *kubernetesClusterDataSource) Schema(_ context.Context, _ datasource.Sch
 						Computed:    true,
 					},
 					"pending": schema.ListNestedAttribute{
-						Description: "Window-bound updates that have not reached this cluster yet. While `enforced` is true each is eligible from the next window, which does not promise it runs then: the platform can defer a rollout.",
+						Description: "Window-bound updates that have not reached this cluster yet. While `enforced` is true each is eligible from the next window, or earlier as its `outside_window_from` says, which does not promise it runs then: the platform can defer a rollout.",
 						Computed:    true,
 						NestedObject: schema.NestedAttributeObject{
 							Attributes: map[string]schema.Attribute{
 								"kind": schema.StringAttribute{Description: "`control_plane` or `workers`.", Computed: true},
 								"deadline": schema.StringAttribute{
-									Description: "When this update becomes eligible in a slot the platform assigned, whatever the window says (RFC 3339), if you have been told of a deadline.",
+									Description: "When this update must be done (RFC 3339), if you have been told of a deadline. If `outside_window_from` is null, when it becomes eligible in a slot the platform assigned instead.",
+									Computed:    true,
+								},
+								"outside_window_from": schema.StringAttribute{
+									Description: "From when this update can also start at the window's hours on any day, not only on its `days` (RFC 3339). It can be earlier than `next_window_start`.",
 									Computed:    true,
 								},
 							},
@@ -716,8 +722,9 @@ func maintenanceState(m *apiMaintenance) types.Object {
 	pending := make([]attr.Value, 0, len(m.Pending))
 	for _, p := range m.Pending {
 		pending = append(pending, types.ObjectValueMust(maintenancePendingAttrTypes, map[string]attr.Value{
-			"kind":     types.StringValue(p.Kind),
-			"deadline": stringFromWire(p.Deadline),
+			"kind":                types.StringValue(p.Kind),
+			"deadline":            stringFromWire(p.Deadline),
+			"outside_window_from": stringFromWire(p.OutsideWindowFrom),
 		}))
 	}
 	return types.ObjectValueMust(maintenanceAttrTypes, map[string]attr.Value{

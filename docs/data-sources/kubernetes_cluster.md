@@ -95,15 +95,16 @@ Read-Only:
 
 - `enforced` (Boolean) Whether the platform schedules disruptive updates by `maintenance_window`. While false, the window is not in force and updates can run outside it.
 - `next_window_start` (String) When the next occurrence starts (RFC 3339). Null if the platform can no longer load the time zone.
-- `pending` (Attributes List) Window-bound updates that have not reached this cluster yet. While `enforced` is true each is eligible from the next window, which does not promise it runs then: the platform can defer a rollout. (see [below for nested schema](#nestedatt--maintenance--pending))
+- `pending` (Attributes List) Window-bound updates that have not reached this cluster yet. While `enforced` is true each is eligible from the next window, or earlier as its `outside_window_from` says, which does not promise it runs then: the platform can defer a rollout. (see [below for nested schema](#nestedatt--maintenance--pending))
 
 <a id="nestedatt--maintenance--pending"></a>
 ### Nested Schema for `maintenance.pending`
 
 Read-Only:
 
-- `deadline` (String) When this update becomes eligible in a slot the platform assigned, whatever the window says (RFC 3339), if you have been told of a deadline.
+- `deadline` (String) When this update must be done (RFC 3339), if you have been told of a deadline. If `outside_window_from` is null, when it becomes eligible in a slot the platform assigned instead.
 - `kind` (String) `control_plane` or `workers`.
+- `outside_window_from` (String) From when this update can also start at the window's hours on any day, not only on its `days` (RFC 3339). It can be earlier than `next_window_start`.
 
 
 

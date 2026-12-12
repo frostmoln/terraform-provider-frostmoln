@@ -692,7 +692,7 @@ func TestReadExposesTheMaintenanceWindowAndState(t *testing.T) {
 		_, _ = w.Write([]byte(`{"id":"cluster-1","name":"c","status":"running",
 			"maintenanceWindow":{"days":["thu"],"startTime":"00:00","durationHours":6,"timeZone":"Europe/Stockholm"},
 			"maintenance":{"window":{"days":["thu"],"startTime":"00:00","durationHours":6,"timeZone":"Europe/Stockholm"},
-				"enforced":false,"nextWindowStart":"2026-11-05T00:00:00+01:00","pending":[{"kind":"workers","deadline":"2026-11-09T00:00:00Z"}]}}`))
+				"enforced":false,"nextWindowStart":"2026-11-05T00:00:00+01:00","pending":[{"kind":"workers","deadline":"2026-11-09T00:00:00Z","outsideWindowFrom":"2026-11-06T00:00:00Z"}]}}`))
 	})
 	defer server.Close()
 
@@ -713,6 +713,10 @@ func TestReadExposesTheMaintenanceWindowAndState(t *testing.T) {
 	pending := m["pending"].(types.List).Elements()
 	if len(pending) != 1 || pending[0].(types.Object).Attributes()["kind"].(types.String).ValueString() != "workers" {
 		t.Errorf("pending = %v", pending)
+	}
+	p := pending[0].(types.Object).Attributes()
+	if p["deadline"].(types.String).ValueString() != "2026-11-09T00:00:00Z" || p["outside_window_from"].(types.String).ValueString() != "2026-11-06T00:00:00Z" {
+		t.Errorf("pending times = %v", pending[0])
 	}
 }
 
