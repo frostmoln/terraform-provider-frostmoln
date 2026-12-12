@@ -40,7 +40,7 @@ repos:
         pass_filenames: false
         files: ^(\.gitea/workflows/goreleaser\.yml|scripts/test-mirror-guard\.sh)$
   - repo: https://github.com/golangci/golangci-lint
-    rev: v2.15.0
+    rev: v2.16.0
     hooks:
       - id: golangci-lint-full
   - repo: https://github.com/Yelp/detect-secrets
