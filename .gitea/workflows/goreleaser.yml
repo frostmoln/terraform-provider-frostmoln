@@ -70,8 +70,8 @@ jobs:
           # github-release-attachments makes Renovate move the digest WITH the version
           # (renovate-config's release-attachment manager); keep the two lines adjacent.
           # renovate: datasource=github-release-attachments depName=goreleaser/goreleaser
-          GORELEASER_VERSION=v2.20.5
-          GORELEASER_SHA256=ec0820f23721d75a7ab89286ef21d5bcc4693c499c8a4e2872de34bc7289fa7f
+          GORELEASER_VERSION=v2.20.6
+          GORELEASER_SHA256=73322553fcadde34cb79b8f889d97f08065d9eb33d54aa99a14500fd3c3def02
           base="https://github.com/goreleaser/goreleaser/releases/download/${GORELEASER_VERSION}"
           f=goreleaser_Linux_x86_64.tar.gz
           tmp="$(mktemp -d)"; cd "$tmp"
