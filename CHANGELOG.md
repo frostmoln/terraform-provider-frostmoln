@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.110.0] - 2026-12-16
+
+### 🚀 Features
+
+- *(container-registry)* Keep_tag_patterns on the retention resource (#997)
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.71 (#993)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency goreleaser/goreleaser to v2.20.6 (#995)
+
 ## [0.109.0] - 2026-12-12
 
 ### 🚀 Features
