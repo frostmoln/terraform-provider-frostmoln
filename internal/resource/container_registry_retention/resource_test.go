@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/hashicorp/terraform-plugin-framework/attr"
+
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -58,10 +60,26 @@ func retSchema() schema.Schema {
 func num(v any) tftypes.Value { return tftypes.NewValue(tftypes.Number, v) }
 
 func value(id any, keep, days any) tftypes.Value {
+	return valueP(id, keep, days, nil)
+}
+
+var listOfString = tftypes.List{ElementType: tftypes.String}
+
+// valueP is value with keep_tag_patterns: nil is null, []string{} is [].
+func valueP(id any, keep, days any, patterns []string) tftypes.Value {
+	pats := tftypes.NewValue(listOfString, nil)
+	if patterns != nil {
+		elems := make([]tftypes.Value, 0, len(patterns))
+		for _, p := range patterns {
+			elems = append(elems, tftypes.NewValue(tftypes.String, p))
+		}
+		pats = tftypes.NewValue(listOfString, elems)
+	}
 	return tftypes.NewValue(retSchema().Type().TerraformType(context.Background()), map[string]tftypes.Value{
 		"id":                         tftypes.NewValue(tftypes.String, id),
 		"keep_last_tagged":           num(keep),
 		"delete_untagged_after_days": num(days),
+		"keep_tag_patterns":          pats,
 	})
 }
 
@@ -108,8 +126,11 @@ func TestCreatePutsAndRecordsResponse(t *testing.T) {
 	if gotMethod != http.MethodPut {
 		t.Errorf("method = %q, want PUT", gotMethod)
 	}
-	if len(gotBody) != 1 || gotBody["keepLastTagged"] != float64(10) {
-		t.Errorf("body = %v, want only keepLastTagged=10", gotBody)
+	// keepTagPatterns is ALWAYS sent ([] when unset): the API keeps stored
+	// patterns on omission, so omitting it could never remove them.
+	pats, ok := gotBody["keepTagPatterns"].([]any)
+	if len(gotBody) != 2 || gotBody["keepLastTagged"] != float64(10) || !ok || len(pats) != 0 {
+		t.Errorf("body = %v, want keepLastTagged=10 and keepTagPatterns=[]", gotBody)
 	}
 	m := stateModel(t, resp.State)
 	if m.ID.ValueString() != "tenant-456" || m.KeepLastTagged.ValueInt64() != 10 || !m.DeleteUntaggedAfterDays.IsNull() {
@@ -418,6 +439,18 @@ func TestModifyPlanWarnsWhenDeletingMore(t *testing.T) {
 		"rule removed":       {value("tenant-456", 10, 30), value("tenant-456", 10, nil), false},
 		"unchanged":          {value("tenant-456", 10, 30), value("tenant-456", 10, 30), false},
 		"unknown plan value": {value("tenant-456", 10, nil), value("tenant-456", tftypes.UnknownValue, nil), false},
+		"pattern removed": {
+			valueP("tenant-456", 10, nil, []string{"v*"}), valueP("tenant-456", 10, nil, nil), true,
+		},
+		"pattern changed": {
+			valueP("tenant-456", 10, nil, []string{"v*"}), valueP("tenant-456", 10, nil, []string{"v1*"}), true,
+		},
+		"pattern added": {
+			valueP("tenant-456", 10, nil, []string{"v*"}), valueP("tenant-456", 10, nil, []string{"v*", "r*"}), false,
+		},
+		"patterns [] to null": {
+			valueP("tenant-456", 10, nil, []string{}), valueP("tenant-456", 10, nil, nil), false,
+		},
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
@@ -453,5 +486,169 @@ func TestSameTenantRefusesAnotherKind(t *testing.T) {
 	}
 	if sameTenant(vpc, u) || sameTenant(u, vpc) {
 		t.Error("a vpc id with the tenant's bytes passed as the tenant")
+	}
+}
+
+// Patterns round-trip: sent as given, recorded from the answer.
+func TestCreateSendsAndRecordsPatterns(t *testing.T) {
+	var gotBody map[string]any
+	srv := newServer(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodGet {
+			_, _ = io.WriteString(w, `{"configured":false}`)
+			return
+		}
+		_ = json.NewDecoder(r.Body).Decode(&gotBody)
+		_, _ = io.WriteString(w, `{"configured":true,"keepLastTagged":200,"keepTagPatterns":["v[0-9]*","release-*"]}`)
+	})
+	s := retSchema()
+	resp := &resource.CreateResponse{State: tfsdk.State{Schema: s, Raw: tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)}}
+	configured(t, srv.URL).Create(context.Background(), resource.CreateRequest{Plan: tfsdk.Plan{
+		Schema: s, Raw: valueP(tftypes.UnknownValue, 200, nil, []string{"v[0-9]*", "release-*"}),
+	}}, resp)
+	if resp.Diagnostics.HasError() {
+		t.Fatalf("create failed: %v", resp.Diagnostics.Errors())
+	}
+	if b, _ := json.Marshal(gotBody["keepTagPatterns"]); string(b) != `["v[0-9]*","release-*"]` {
+		t.Errorf("sent patterns %s", b)
+	}
+	if got := stateModel(t, resp.State).patterns(); strings.Join(got, ",") != "v[0-9]*,release-*" {
+		t.Errorf("state patterns %v", got)
+	}
+}
+
+// The API leaves keepTagPatterns out when there are none. A configured [] must
+// stay [] and an unset attribute must stay null, or every plan shows a diff.
+func TestReadKeepsTheSpellingOfNoPatterns(t *testing.T) {
+	none := func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"configured":true,"keepLastTagged":5}`)
+	}
+	m := stateModel(t, read(t, none, valueP("tenant-456", 5, nil, []string{})).State)
+	if m.KeepTagPatterns.IsNull() || len(m.KeepTagPatterns.Elements()) != 0 {
+		t.Errorf("[] read back as %v", m.KeepTagPatterns)
+	}
+	m = stateModel(t, read(t, none, valueP("tenant-456", 5, nil, nil)).State)
+	if !m.KeepTagPatterns.IsNull() {
+		t.Errorf("null read back as %v", m.KeepTagPatterns)
+	}
+	// Patterns set elsewhere show up as drift against a [] config.
+	m = stateModel(t, read(t, func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = io.WriteString(w, `{"configured":true,"keepLastTagged":5,"keepTagPatterns":["v*"]}`)
+	}, valueP("tenant-456", 5, nil, []string{})).State)
+	if got := m.patterns(); len(got) != 1 || got[0] != "v*" {
+		t.Errorf("drifted patterns read as %v", got)
+	}
+}
+
+func TestPatternValidators(t *testing.T) {
+	ctx := context.Background()
+	attr := retSchema().Attributes["keep_tag_patterns"].(schema.ListAttribute)
+	eleven := make([]string, 11)
+	for i := range eleven {
+		eleven[i] = string(rune('a'+i)) + "*"
+	}
+	for name, tc := range map[string]struct {
+		ps      []string
+		wantErr bool
+	}{
+		"release globs": {[]string{"v[0-9]*.[0-9]*.[0-9]*", "[^s]*", "rc-?"}, false},
+		"regex":         {[]string{`^v[0-9]+\.[0-9]+$`}, true},
+		"brace":         {[]string{"{v*,r*}"}, true},
+		"bang class":    {[]string{"[!s]*"}, true},
+		"empty":         {[]string{""}, true},
+		"duplicate":     {[]string{"v*", "v*"}, true},
+		"eleven":        {eleven, true},
+		"four stars":    {[]string{"*a*b*c*"}, true},
+		"seven in all":  {[]string{"a*b*c*", "d*e*f*", "g*"}, true},
+		"six in all":    {[]string{"a*b*c*", "d*e*f*"}, false},
+		"descending":    {[]string{"v[9-0]*"}, true},
+		"cross kind":    {[]string{"v[Z-a]*"}, true},
+		"ranges ok":     {[]string{"[a-zA-Z0-9]*"}, false},
+		"regex habit":   {[]string{"v.*"}, false}, // a warning, not an error
+	} {
+		t.Run(name, func(t *testing.T) {
+			lv, d := types.ListValueFrom(ctx, types.StringType, tc.ps)
+			if d.HasError() {
+				t.Fatal(d)
+			}
+			var diags diag.Diagnostics
+			for _, v := range attr.Validators {
+				vr := &validator.ListResponse{}
+				v.ValidateList(ctx, validator.ListRequest{Path: path.Root("keep_tag_patterns"), ConfigValue: lv}, vr)
+				diags.Append(vr.Diagnostics...)
+			}
+			if diags.HasError() != tc.wantErr {
+				t.Errorf("hasError = %v, want %v: %v", diags.HasError(), tc.wantErr, diags)
+			}
+		})
+	}
+}
+
+func TestPatternRegexHabitWarns(t *testing.T) {
+	ctx := context.Background()
+	lv, _ := types.ListValueFrom(ctx, types.StringType, []string{"v.*"})
+	vr := &validator.ListResponse{}
+	patternRules{}.ValidateList(ctx, validator.ListRequest{Path: path.Root("keep_tag_patterns"), ConfigValue: lv}, vr)
+	if vr.Diagnostics.HasError() || vr.Diagnostics.WarningsCount() != 1 {
+		t.Errorf("want one warning: %v", vr.Diagnostics)
+	}
+}
+
+// Patterns known only at apply cannot be compared: stored ones may go, and the
+// numeric rules are still judged.
+func TestModifyPlanWarnsWhenPatternsAreUnknown(t *testing.T) {
+	s := retSchema()
+	null := tftypes.NewValue(s.Type().TerraformType(context.Background()), nil)
+	unknownList := func(stored []string, keep any) (tftypes.Value, tftypes.Value) {
+		plan := tftypes.NewValue(s.Type().TerraformType(context.Background()), map[string]tftypes.Value{
+			"id":                         tftypes.NewValue(tftypes.String, "tenant-456"),
+			"keep_last_tagged":           num(keep),
+			"delete_untagged_after_days": num(nil),
+			"keep_tag_patterns": tftypes.NewValue(listOfString, []tftypes.Value{
+				tftypes.NewValue(tftypes.String, "v*"), tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
+			}),
+		})
+		return valueP("tenant-456", 10, nil, stored), plan
+	}
+	for name, tc := range map[string]struct {
+		stored []string
+		keep   int
+		create bool
+		warn   bool
+	}{
+		"stored patterns": {[]string{"v*"}, 10, false, true},
+		"none stored":     {nil, 10, false, false},
+		// The numeric rules are still judged while the patterns are unknown.
+		"keep lowered": {nil, 5, false, true},
+		"create":       {nil, 10, true, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			state, plan := unknownList(tc.stored, tc.keep)
+			if tc.create {
+				state = null
+			}
+			resp := &resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: s, Raw: plan}}
+			(&retentionResource{}).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+				State: tfsdk.State{Schema: s, Raw: state}, Plan: tfsdk.Plan{Schema: s, Raw: plan},
+			}, resp)
+			if resp.Diagnostics.HasError() || (resp.Diagnostics.WarningsCount() == 1) != tc.warn {
+				t.Errorf("diags = %v, want warn=%v", resp.Diagnostics, tc.warn)
+			}
+		})
+	}
+}
+
+// [null] would pass the element validators and fail at apply: refuse it.
+func TestPatternNullElementRefused(t *testing.T) {
+	ctx := context.Background()
+	list := retSchema().Attributes["keep_tag_patterns"].(schema.ListAttribute)
+	lv := types.ListValueMust(types.StringType, []attr.Value{types.StringNull()})
+	var diags diag.Diagnostics
+	for _, v := range list.Validators {
+		vr := &validator.ListResponse{}
+		v.ValidateList(ctx, validator.ListRequest{Path: path.Root("keep_tag_patterns"), ConfigValue: lv}, vr)
+		diags.Append(vr.Diagnostics...)
+	}
+	if !diags.HasError() {
+		t.Error("a null element must be refused")
 	}
 }

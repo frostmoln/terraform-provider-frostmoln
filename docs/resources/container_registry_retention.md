@@ -5,7 +5,7 @@ subcategory: ""
 description: |-
   Manages the tag-retention policy on this tenant's container registry. A tenant has one policy, and it applies to every repository in the tenant's registry namespace.
   The policy runs nightly, between 00:00 and 06:00 UTC. Images are counted per repository: each repository is evaluated separately. Pull-through caches are never touched; they keep their own platform-managed cleanup. Storage freed by the policy shows in the registry's usage after the nightly run, not when you apply.
-  At least one of keep_last_tagged and delete_untagged_after_days must be set. A rule that is not set keeps everything in its class. Applying REPLACES the whole policy, so a policy set elsewhere (the portal or the fm CLI) is overwritten. Destroying the resource removes the policy, after which nothing is deleted.
+  At least one of keep_last_tagged and delete_untagged_after_days must be set. A rule that is not set keeps everything in its class. keep_tag_patterns protects images from keep_last_tagged by tag. Applying REPLACES the whole policy, so a policy set elsewhere (the portal or the fm CLI) is overwritten. Destroying the resource removes the policy, after which nothing is deleted.
   Setting a policy is a deferred bulk delete, so it needs permission to delete images (registry:artifacts:delete) as well as registry:settings:update. Images it deletes cannot be recovered.
   The container registry must be enabled first (frostmoln_container_registry).
   Authoritative scope. Every configurable attribute of this resource is enacted and reconciled: the platform applies it and a refresh reads the truth back. No attribute forces replacement, and no platform-invented default attaches. Declared in internal/scopedecl, machine-checked against the schema.
@@ -17,7 +17,7 @@ Manages the tag-retention policy on this tenant's container registry. A tenant h
 
 The policy runs nightly, between 00:00 and 06:00 UTC. Images are counted per repository: each repository is evaluated separately. Pull-through caches are never touched; they keep their own platform-managed cleanup. Storage freed by the policy shows in the registry's usage after the nightly run, not when you apply.
 
-At least one of `keep_last_tagged` and `delete_untagged_after_days` must be set. A rule that is not set keeps everything in its class. Applying REPLACES the whole policy, so a policy set elsewhere (the portal or the fm CLI) is overwritten. Destroying the resource removes the policy, after which nothing is deleted.
+At least one of `keep_last_tagged` and `delete_untagged_after_days` must be set. A rule that is not set keeps everything in its class. `keep_tag_patterns` protects images from `keep_last_tagged` by tag. Applying REPLACES the whole policy, so a policy set elsewhere (the portal or the fm CLI) is overwritten. Destroying the resource removes the policy, after which nothing is deleted.
 
 Setting a policy is a deferred bulk delete, so it needs permission to delete images (`registry:artifacts:delete`) as well as `registry:settings:update`. Images it deletes cannot be recovered.
 
@@ -34,12 +34,15 @@ The container registry must be enabled first (`frostmoln_container_registry`).
 #
 # Applying replaces the whole policy. A rule left unset keeps everything in its
 # class: here, untagged images older than 14 days are deleted and every
-# repository keeps its 20 most recently pushed tagged images.
+# repository keeps its 20 most recently pushed tagged images, plus every
+# release image (a tag such as v1.2.3) however old. Patterns are globs, not
+# regular expressions.
 resource "frostmoln_container_registry" "example" {}
 
 resource "frostmoln_container_registry_retention" "example" {
   keep_last_tagged           = 20
   delete_untagged_after_days = 14
+  keep_tag_patterns          = ["v[0-9]*.[0-9]*.[0-9]*"]
 
   depends_on = [frostmoln_container_registry.example]
 }
@@ -52,6 +55,7 @@ resource "frostmoln_container_registry_retention" "example" {
 
 - `delete_untagged_after_days` (Number) Delete untagged images whose last push is more than this many days old. Between 1 and 365. When unset, untagged images are never deleted.
 - `keep_last_tagged` (Number) Keep the N most recently pushed tagged images in each repository; older tagged images are deleted. Between 1 and 1000. When unset, tagged images are never deleted.
+- `keep_tag_patterns` (List of String) Tag patterns whose images are never deleted, however old. An image is kept when ANY of its tags matches ANY pattern; an image whose EVERY tag matches also does not count towards `keep_last_tagged` (one that also carries another tag, such as `v1.2.3` and `sha-abc`, is kept but takes one of the N places). Patterns are globs, not regular expressions: `*` matches any characters, `?` one character, and `[0-9]` or `[^a-z]` one character from (or not from) a class; other characters must be tag characters (letters, digits, `_`, `.`, `-`). At most 10 patterns, three `*` in one pattern and six in all. `*` also matches a suffix, so `v[0-9]*.[0-9]*.[0-9]*` keeps `v1.2.3-rc1` as well. Unset or `[]` means no patterns.
 
 ### Read-Only
 

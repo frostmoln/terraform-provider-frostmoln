@@ -5,10 +5,14 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
+	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
 	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
@@ -33,6 +37,11 @@ var (
 // retentionPath is the tenant-scoped retention route. Like /registry/settings
 // it stays two-segment, so the gateway's feature gate matches it.
 const retentionPath = "/registry/retention"
+
+// tagPatternRE is the API's documented pattern shape (registry OpenAPI
+// RetentionPolicyInput.keepTagPatterns). It catches regex habits at plan time;
+// the server stays the authority (range order, the `*` caps).
+var tagPatternRE = regexp.MustCompile(`^([A-Za-z0-9_.*?-]|\[\^?([A-Za-z0-9](-[A-Za-z0-9])?)+\])+$`)
 
 const (
 	reasonNotEnabled = "REGISTRY_NOT_ENABLED"
@@ -65,7 +74,8 @@ func (r *retentionResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 			"platform-managed cleanup. Storage freed by the policy shows in the registry's usage after " +
 			"the nightly run, not when you apply.\n\n" +
 			"At least one of `keep_last_tagged` and `delete_untagged_after_days` must be set. A rule " +
-			"that is not set keeps everything in its class. Applying REPLACES the whole policy, so a " +
+			"that is not set keeps everything in its class. `keep_tag_patterns` protects images from " +
+			"`keep_last_tagged` by tag. Applying REPLACES the whole policy, so a " +
 			"policy set elsewhere (the portal or the fm CLI) is overwritten. Destroying the resource " +
 			"removes the policy, after which nothing is deleted.\n\n" +
 			"Setting a policy is a deferred bulk delete, so it needs permission to delete images " +
@@ -93,8 +103,97 @@ func (r *retentionResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Optional:   true,
 				Validators: []validator.Int64{int64validator.Between(1, 365)},
 			},
+			"keep_tag_patterns": schema.ListAttribute{
+				Description: "Tag patterns whose images are never deleted, however old. An image is kept when ANY " +
+					"of its tags matches ANY pattern; an image whose EVERY tag matches also does not count towards " +
+					"`keep_last_tagged` (one that also carries another tag, such as `v1.2.3` and `sha-abc`, is " +
+					"kept but takes one of the N places). Patterns are globs, not regular expressions: `*` matches " +
+					"any characters, `?` one character, and `[0-9]` or `[^a-z]` one character from (or not from) " +
+					"a class; other characters must be tag characters (letters, digits, `_`, `.`, `-`). At most " +
+					"10 patterns, three `*` in one pattern and six in all. `*` also matches a suffix, so " +
+					"`v[0-9]*.[0-9]*.[0-9]*` keeps `v1.2.3-rc1` as well. Unset or `[]` means no patterns.",
+				ElementType: types.StringType,
+				Optional:    true,
+				Validators: []validator.List{
+					listvalidator.SizeAtMost(10),
+					listvalidator.UniqueValues(),
+					listvalidator.NoNullValues(),
+					listvalidator.ValueStringsAre(
+						stringvalidator.LengthBetween(1, 128),
+						stringvalidator.RegexMatches(tagPatternRE,
+							"must be a glob of tag characters, `*`, `?` and classes such as [0-9] or [^a-z] "+
+								"(not a regular expression)"),
+					),
+					patternRules{},
+				},
+			},
 		},
 	}
+}
+
+// tagClassRE finds the classes in a pattern.
+var tagClassRE = regexp.MustCompile(`\[\^?[^\]]*\]`)
+
+// tagRangeRE finds the ranges in a pattern that already matches tagPatternRE.
+var tagRangeRE = regexp.MustCompile(`([A-Za-z0-9])-([A-Za-z0-9])`)
+
+// patternRules checks what tagPatternRE cannot: the API's `*` caps (they bound
+// the matcher's backtracking) and that a class range ascends within one kind of
+// character. It also warns on `.*`, a regular-expression habit that is a valid
+// glob protecting almost nothing.
+type patternRules struct{}
+
+func (patternRules) Description(context.Context) string {
+	return "at most three * in a pattern and six in all; class ranges ascend within one kind"
+}
+
+func (v patternRules) MarkdownDescription(ctx context.Context) string { return v.Description(ctx) }
+
+func (patternRules) ValidateList(_ context.Context, req validator.ListRequest, resp *validator.ListResponse) {
+	if req.ConfigValue.IsNull() || req.ConfigValue.IsUnknown() {
+		return
+	}
+	total := 0
+	for _, e := range req.ConfigValue.Elements() {
+		s, ok := e.(types.String)
+		if !ok || s.IsNull() || s.IsUnknown() {
+			continue
+		}
+		p := s.ValueString()
+		stars := strings.Count(p, "*")
+		total += stars
+		if stars > 3 {
+			resp.Diagnostics.AddAttributeError(req.Path, "Too many wildcards",
+				fmt.Sprintf("%q has %d `*`; a pattern can hold at most three.", p, stars))
+		}
+		for _, cls := range tagClassRE.FindAllString(p, -1) {
+			for _, m := range tagRangeRE.FindAllStringSubmatch(cls, -1) {
+				if kind(m[1][0]) != kind(m[2][0]) || m[1] > m[2] {
+					resp.Diagnostics.AddAttributeError(req.Path, "Invalid character range",
+						fmt.Sprintf("%q: the range %s-%s must ascend within digits, lowercase or uppercase letters.", p, m[1], m[2]))
+				}
+			}
+		}
+		if strings.Contains(p, ".*") {
+			resp.Diagnostics.AddAttributeWarning(req.Path, "Tag pattern looks like a regular expression",
+				fmt.Sprintf("In %q, `.` is a literal dot, so `.*` matches only a dot followed by anything. "+
+					"Did you mean `*`?", p))
+		}
+	}
+	if total > 6 {
+		resp.Diagnostics.AddAttributeError(req.Path, "Too many wildcards",
+			fmt.Sprintf("The patterns hold %d `*` in all; at most six are allowed.", total))
+	}
+}
+
+func kind(c byte) byte {
+	switch {
+	case c >= 'a' && c <= 'z':
+		return 'a'
+	case c >= 'A' && c <= 'Z':
+		return 'A'
+	}
+	return '0'
 }
 
 // ConfigValidators requires at least one rule: the API refuses an empty policy,
@@ -138,7 +237,7 @@ func (r *retentionResource) Create(ctx context.Context, req resource.CreateReque
 				"replaced by "+describe(plan)+".")
 	case err == nil && existing.Configured != nil && *existing.Configured:
 		var prev RetentionModel
-		prev.fromAPI(r.client.TenantID(), existing)
+		_ = prev.fromAPI(r.client.TenantID(), existing) // only rendered in a warning
 		resp.Diagnostics.AddWarning("Replacing an existing retention policy",
 			"This tenant already had a retention policy ("+describe(prev)+"), set outside this "+
 				"configuration. It has been replaced by "+describe(plan)+".")
@@ -170,8 +269,11 @@ func (r *retentionResource) Update(ctx context.Context, req resource.UpdateReque
 
 // put replaces the policy with m's rules and loads the server's answer into m.
 func (r *retentionResource) put(ctx context.Context, m *RetentionModel) diag.Diagnostics {
-	var diags diag.Diagnostics
-	apiResp, err := r.client.Put(ctx, r.client.TenantPath(retentionPath), m.toAPI())
+	in, diags := m.toAPI(ctx)
+	if diags.HasError() {
+		return diags
+	}
+	apiResp, err := r.client.Put(ctx, r.client.TenantPath(retentionPath), in)
 	if err != nil {
 		if hasReason(err, reasonNotEnabled) {
 			diags.AddError(
@@ -208,7 +310,7 @@ func (r *retentionResource) put(ctx context.Context, m *RetentionModel) diag.Dia
 		)
 		return diags
 	}
-	m.fromAPI(r.client.TenantID(), policy)
+	diags.Append(m.fromAPI(r.client.TenantID(), policy)...)
 	return diags
 }
 
@@ -234,6 +336,7 @@ func (r *retentionResource) Read(ctx context.Context, req resource.ReadRequest, 
 			state.ID = types.StringValue(r.client.TenantID())
 			state.KeepLastTagged = types.Int64Null()
 			state.DeleteUntaggedAfterDays = types.Int64Null()
+			state.KeepTagPatterns = types.ListNull(types.StringType)
 			resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 		case hasReason(err, reasonNotEnabled):
 			// No registry, so no policy.
@@ -257,7 +360,7 @@ func (r *retentionResource) Read(ctx context.Context, req resource.ReadRequest, 
 		resp.State.RemoveResource(ctx)
 		return
 	}
-	state.fromAPI(r.client.TenantID(), policy)
+	resp.Diagnostics.Append(state.fromAPI(r.client.TenantID(), policy)...)
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 }
 
@@ -279,7 +382,7 @@ func (r *retentionResource) Delete(ctx context.Context, req resource.DeleteReque
 }
 
 // ModifyPlan warns when a plan makes the policy delete MORE than it does now:
-// a new policy, a rule newly set, or a rule lowered. Deleted images cannot be
+// a new policy, a rule newly set, a rule lowered, or a tag pattern removed. Deleted images cannot be
 // recovered, and the effect lands at the next nightly run, not at apply.
 func (r *retentionResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	if req.Plan.Raw.IsNull() {
@@ -291,6 +394,9 @@ func (r *retentionResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 	if resp.Diagnostics.HasError() || plan.KeepLastTagged.IsUnknown() || plan.DeleteUntaggedAfterDays.IsUnknown() {
 		return
 	}
+	// Patterns known only at apply cannot be compared: treat stored ones as
+	// possibly removed, and still judge the numeric rules.
+	unknownPatterns := patternsUnknown(plan.KeepTagPatterns)
 	before := "no policy"
 	if !req.State.Raw.IsNull() {
 		var state RetentionModel
@@ -298,23 +404,55 @@ func (r *retentionResource) ModifyPlan(ctx context.Context, req resource.ModifyP
 		if resp.Diagnostics.HasError() {
 			return
 		}
+		patternRisk := len(state.patterns()) > 0 &&
+			(unknownPatterns || dropsPattern(state.patterns(), plan.patterns()))
 		if !tightens(state.KeepLastTagged, plan.KeepLastTagged) &&
-			!tightens(state.DeleteUntaggedAfterDays, plan.DeleteUntaggedAfterDays) {
+			!tightens(state.DeleteUntaggedAfterDays, plan.DeleteUntaggedAfterDays) &&
+			!patternRisk {
 			return
 		}
 		before = describe(state)
 	}
+	after := describe(plan)
+	if unknownPatterns {
+		after = strings.Replace(after, "keep_tag_patterns = "+patternList(plan.patterns()),
+			"keep_tag_patterns = (known after apply; any stored pattern missing then is removed)", 1)
+	}
 	resp.Diagnostics.AddWarning(
 		"This retention policy change deletes more images",
-		"Before: "+before+".\nAfter: "+describe(plan)+".\n\nIt takes effect at the next nightly run "+
+		"Before: "+before+".\nAfter: "+after+".\n\nIt takes effect at the next nightly run "+
 			"between 00:00 and 06:00 UTC, in every repository of this tenant's registry. Deleted images cannot be recovered.",
 	)
+}
+
+// patternsUnknown reports whether the list, or any element, is unknown.
+func patternsUnknown(l types.List) bool {
+	if l.IsUnknown() {
+		return true
+	}
+	for _, e := range l.Elements() {
+		if e.IsUnknown() {
+			return true
+		}
+	}
+	return false
 }
 
 // tightens reports whether a rule moves from old to new in the deleting
 // direction: newly set, or lowered. Both rules delete more as they go down.
 func tightens(prev, next types.Int64) bool {
 	return !next.IsNull() && (prev.IsNull() || next.ValueInt64() < prev.ValueInt64())
+}
+
+// dropsPattern reports whether a stored pattern is missing from the plan. A
+// changed pattern counts as dropped: whether it is wider is not worth guessing.
+func dropsPattern(prev, next []string) bool {
+	for _, p := range prev {
+		if !slices.Contains(next, p) {
+			return true
+		}
+	}
+	return false
 }
 
 // describe renders a policy's rules for a diagnostic.
@@ -326,7 +464,15 @@ func describe(m RetentionModel) string {
 		return fmt.Sprint(v.ValueInt64())
 	}
 	return "keep_last_tagged = " + rule(m.KeepLastTagged, "unset (no tagged image is deleted)") +
-		", delete_untagged_after_days = " + rule(m.DeleteUntaggedAfterDays, "unset (no untagged image is deleted)")
+		", delete_untagged_after_days = " + rule(m.DeleteUntaggedAfterDays, "unset (no untagged image is deleted)") +
+		", keep_tag_patterns = " + patternList(m.patterns())
+}
+
+func patternList(ps []string) string {
+	if len(ps) == 0 {
+		return "none"
+	}
+	return "[" + strings.Join(ps, ", ") + "]"
 }
 
 // tenantGuard refuses a state id that is not the provider's own tenant: an
