@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.1] - 2026-12-18
+
+### ⚙️ Miscellaneous Tasks
+
+- *(pubid)* Sync kinds.json with servicekit (vbk) (#1001)
+
 ## [0.111.0] - 2026-12-18
 
 ### 🚀 Features
