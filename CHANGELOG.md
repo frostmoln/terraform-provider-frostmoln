@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.0] - 2026-12-18
+
+### 🚀 Features
+
+- *(container_registry_cache)* Expose limit_bytes and full (#999)
+
 ## [0.110.0] - 2026-12-16
 
 ### 🚀 Features
