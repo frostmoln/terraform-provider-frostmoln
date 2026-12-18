@@ -274,6 +274,10 @@
       "prefix": "usr"
     },
     {
+      "name": "VolumeBackup",
+      "prefix": "vbk"
+    },
+    {
       "name": "Volume",
       "prefix": "vol"
     },
