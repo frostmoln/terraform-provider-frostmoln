@@ -84,7 +84,9 @@ func cacheStateValue(t *testing.T, upstream, username, password string) tftypes.
 		"display":             tftypes.NewValue(tftypes.String, "GitHub Container Registry (ghcr.io)"),
 		// Null in prior state on purpose: it is observational and moves on every
 		// cached pull, so a Read that leaves it null is the interesting case.
-		"used_bytes": tftypes.NewValue(tftypes.Number, nil),
+		"used_bytes":  tftypes.NewValue(tftypes.Number, nil),
+		"limit_bytes": tftypes.NewValue(tftypes.Number, nil),
+		"full":        tftypes.NewValue(tftypes.Bool, nil),
 	})
 }
 
@@ -148,6 +150,54 @@ func TestReadReportsCacheUsageAndNullsAnOmittedFigure(t *testing.T) {
 			}
 			if got.UsedBytes.IsNull() || got.UsedBytes.ValueInt64() != *tc.want {
 				t.Errorf("used_bytes = %v, want %d", got.UsedBytes, *tc.want)
+			}
+		})
+	}
+}
+
+func cacheListBodyWith(extra string) string {
+	return `{"data":[{"upstream":"ghcr","display":"GitHub Container Registry (ghcr.io)",
+	"namespace":"t-abc-cache-ghcr","pullPath":"registry.sweden.frostmoln.cloud/t-abc-cache-ghcr"` + extra + `}],
+	"totalCount":1,"limit":5,"upstreams":[{"key":"ghcr","display":"GitHub Container Registry (ghcr.io)",
+	"requiresCredentials":false}]}`
+}
+
+// 🔴 AN ABSENT `full` IS NULL, NEVER false — and an absent limit is null, never 0.
+//
+// The server omits `full` when it could not tell; a false in state would assert
+// the cache is still caching. An omitted limit is unlimited or withheld.
+func TestReadReportsCacheLimitAndFullAndNullsOmittedFigures(t *testing.T) {
+	for name, tc := range map[string]struct {
+		extra     string
+		wantLimit *int64
+		wantFull  *bool
+	}{
+		"full true with limit": {`,"limitBytes":10737418240,"full":true`, func() *int64 { v := int64(10_737_418_240); return &v }(), func() *bool { v := true; return &v }()},
+		"full false":           {`,"limitBytes":5368709120,"full":false`, func() *int64 { v := int64(5_368_709_120); return &v }(), func() *bool { v := false; return &v }()},
+		"both absent":          {``, nil, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			server := newMeAndCacheServer(t, func(w http.ResponseWriter, _ *http.Request) {
+				_, _ = io.WriteString(w, cacheListBodyWith(tc.extra))
+			})
+			defer server.Close()
+
+			// pragma: allowlist nextline secret
+			_, got := readCache(t, configuredCacheResource(t, server.URL), cacheStateValue(t, "ghcr", "acme", "dckr_pat_only_copy"))
+
+			if tc.wantLimit == nil {
+				if !got.LimitBytes.IsNull() {
+					t.Errorf("limit_bytes = %d, want null", got.LimitBytes.ValueInt64())
+				}
+			} else if got.LimitBytes.IsNull() || got.LimitBytes.ValueInt64() != *tc.wantLimit {
+				t.Errorf("limit_bytes = %v, want %d", got.LimitBytes, *tc.wantLimit)
+			}
+			if tc.wantFull == nil {
+				if !got.Full.IsNull() {
+					t.Errorf("full = %v, want null — an absent flag is unknown, not false", got.Full.ValueBool())
+				}
+			} else if got.Full.IsNull() || got.Full.ValueBool() != *tc.wantFull {
+				t.Errorf("full = %v, want %v", got.Full, *tc.wantFull)
 			}
 		})
 	}

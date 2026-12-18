@@ -45,7 +45,9 @@ func TestTagsChangeUpdatesInPlace(t *testing.T) {
 	})
 	plan := withAttrs(t, state, map[string]tftypes.Value{
 		"tags": tagVal(map[string]string{"env": "staging"}, false), "tags_all": tagVal(nil, true),
-		"used_bytes": tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+		"used_bytes":  tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+		"limit_bytes": tftypes.NewValue(tftypes.Number, tftypes.UnknownValue),
+		"full":        tftypes.NewValue(tftypes.Bool, tftypes.UnknownValue),
 	})
 	resp := &resource.UpdateResponse{State: tfsdk.State{Schema: s, Raw: plan}}
 	configuredCacheResource(t, server.URL).Update(context.Background(), resource.UpdateRequest{

@@ -47,6 +47,11 @@ type ContainerRegistryCacheModel struct {
 	// life of the cache, this one is not, and pinning a stale reading would be
 	// worse than showing it unknown until the read lands.
 	UsedBytes types.Int64 `tfsdk:"used_bytes"`
+	// LimitBytes and Full are observational on the same terms as UsedBytes: the
+	// cap moves with the tenant's remaining allowance and Full flips as the cache
+	// fills, so neither gets UseStateForUnknown.
+	LimitBytes types.Int64 `tfsdk:"limit_bytes"`
+	Full       types.Bool  `tfsdk:"full"`
 	// Tags / TagsAll are the cache's customer resource tags (internal/tftags) —
 	// never the image tags of what it mirrors.
 	Tags    types.Map `tfsdk:"tags"`
@@ -59,7 +64,8 @@ type ContainerRegistryCacheModel struct {
 // the opposite, reasoning that a tenant's allowance is an aggregate. The
 // aggregate half is right and `frostmoln_container_registry.storage_used_bytes`
 // IS that aggregate — but the caps are enforced PER NAMESPACE, so a cache is
-// also the unit that refuses a pull and the total cannot say which one is close.
+// also the unit that stops caching (see Full) and the total cannot say which one
+// is close.
 //
 // Do NOT sum used_bytes across caches and expect storage_used_bytes: both skip a
 // namespace whose quota the server could not read. The settings attribute is the
@@ -79,6 +85,12 @@ type apiCache struct {
 	// nothing and for a quota read it could not make, so a zero here is "no
 	// number", never a measured empty.
 	UsedBytes int64 `json:"usedBytes,omitempty"`
+	// LimitBytes is omitted for an unlimited cap and when figures are withheld,
+	// so a zero here is "no number" as for UsedBytes.
+	LimitBytes int64 `json:"limitBytes,omitempty"`
+	// Full is a pointer because ABSENT means unknown: the server omits it when it
+	// could not tell, and a decoded false would assert the cache is still caching.
+	Full *bool `json:"full,omitempty"`
 	// Tags are the cache's customer resource tags ({} when untagged). nil
 	// together with TagsUnavailable when the registry could not read its tag
 	// store; the cache itself is then still real and current.
@@ -169,5 +181,15 @@ func (m *ContainerRegistryCacheModel) fromAPI(tenantID string, c *apiCache) {
 		m.UsedBytes = types.Int64Value(c.UsedBytes)
 	} else {
 		m.UsedBytes = types.Int64Null()
+	}
+	if c.LimitBytes > 0 {
+		m.LimitBytes = types.Int64Value(c.LimitBytes)
+	} else {
+		m.LimitBytes = types.Int64Null()
+	}
+	if c.Full != nil {
+		m.Full = types.BoolValue(*c.Full)
+	} else {
+		m.Full = types.BoolNull()
 	}
 }

@@ -234,16 +234,35 @@ func (r *cacheResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"used_bytes": schema.Int64Attribute{
 				Description: "Storage stored in THIS cache namespace, in bytes, against this namespace's " +
-					"own cap — the cap whose crossing makes a cached pull fail. " +
+					"own cap (`limit_bytes`). Crossing the cap does NOT fail a pull: the cache stops " +
+					"storing new images and serves them from the upstream on every pull instead — see `full`. " +
 					"`frostmoln_container_registry.storage_used_bytes` is the tenant aggregate and the " +
 					"figure you are metered on; this is the per-namespace detail that says which cache is " +
-					"close to refusing. Do not sum these and expect the aggregate: both skip a namespace " +
+					"close to its cap. Do not sum these and expect the aggregate: both skip a namespace " +
 					"whose quota could not be read. OBSERVATIONAL: a cache fills on PULL, so this moves " +
 					"without anyone pushing and will differ on each refresh. Null for two causes with the " +
 					"same result — a cache that has mirrored nothing yet, and a quota read that failed; on " +
 					"a failure it is null for EVERY cache rather than some, so a partial picture never " +
 					"reads as a complete one. Deduplicated bytes as the registry measures them, which does " +
 					"not equal the sum of your local image sizes.",
+				Computed: true,
+			},
+			"limit_bytes": schema.Int64Attribute{
+				Description: "The hard storage cap of THIS cache namespace, in bytes. It MOVES: the cap " +
+					"follows the tenant's remaining storage allowance, up to a per-cache platform ceiling, " +
+					"so it changes as other namespaces fill and empty without any change to this cache. " +
+					"OBSERVATIONAL, like `used_bytes`. Null when the cap is unlimited or the figures were " +
+					"not reported — null never means zero.",
+				Computed: true,
+			},
+			"full": schema.BoolAttribute{
+				Description: "True when this cache has stopped caching because it is (nearly) at its cap. " +
+					"A full cache does NOT refuse pulls: they still succeed, but each one is served from the " +
+					"upstream and nothing new is stored, so the cache no longer shields you from upstream " +
+					"rate limits or outages. Free space by deleting cached images you no longer need (the next " +
+					"pull fetches them again). Asking support to raise your storage limit helps only when your whole " +
+					"allowance is used up; a cache already at the per-cache maximum cannot grow. OBSERVATIONAL: the registry measures usage a few minutes behind " +
+					"pulls, so this can lag. Null means the registry could not tell — never read null as false.",
 				Computed: true,
 			},
 		},
