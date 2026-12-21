@@ -33,6 +33,10 @@
       "prefix": "asga"
     },
     {
+      "name": "AtriumTenant",
+      "prefix": "at"
+    },
+    {
       "name": "Attachment",
       "prefix": "att"
     },
@@ -130,16 +134,8 @@
       "prefix": "k8s"
     },
     {
-      "name": "KontorDomain",
-      "prefix": "kd"
-    },
-    {
       "name": "APIKey",
       "prefix": "key"
-    },
-    {
-      "name": "KontorTenant",
-      "prefix": "kt"
     },
     {
       "name": "LoadBalancer",
