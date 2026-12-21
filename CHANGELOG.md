@@ -2,6 +2,20 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.2] - 2026-12-21
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.72 (#1005)
+
+### 🚜 Refactor
+
+- Rename Kontor to Atrium (A1) (#1007)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency frostmoln/workflows to v0.23.3 (#1003)
+
 ## [0.111.1] - 2026-12-18
 
 ### ⚙️ Miscellaneous Tasks
