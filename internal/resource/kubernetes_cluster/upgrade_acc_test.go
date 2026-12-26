@@ -266,7 +266,7 @@ func TestAccClusterVersionUpgradesInPlace(t *testing.T) {
 			{PreConfig: script("stop-quiet"), Config: versionConfig("1.38"), ExpectError: errs("upgradeFailure: pool_not_converged)")},
 			{
 				PreConfig: api.do(func() { api.answer = "lost"; api.commit("1.37") }), Config: versionConfig("1.38"),
-				ExpectError: errs("upgradeFailure: upgrade_path_unavailable); the cluster is running on 1.37. This needs Frostmoln support"),
+				ExpectError: errs("upgradeFailure: upgrade_path_unavailable); the cluster is running on 1.37. Nothing runs 1.38 yet. Apply again to start a new upgrade. If it stops again, contact support."),
 			},
 			// An apply that runs out of time leaves state on what the cluster runs; the next apply
 			// waits on the running upgrade instead of requesting it again.

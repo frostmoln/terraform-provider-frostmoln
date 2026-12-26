@@ -307,7 +307,11 @@ func TestUpgradeStopped(t *testing.T) {
 		{"upgrading", "pool_not_converged", "Apply again with the same version to resume"},
 		{"running", "unknown", "Apply again to start a new upgrade"},
 		{"running", "cp_member_missing", "short of a member"},
-		{"upgrading", "commit_not_converged", "Frostmoln support"},
+		{"upgrading", "commit_not_converged", "contact them before applying again"},
+		{"upgrading", "upgrade_path_unavailable", "Apply again with the same version to resume the upgrade. If it stops again, contact support."},
+		{"running", "upgrade_path_unavailable", "Apply again to start a new upgrade. If it stops again, contact support."},
+		{"upgrading", "cluster_record_incomplete", "Apply again with the same version to resume the upgrade. If it stops again, contact support."},
+		{"running", "cluster_record_incomplete", "Apply again to start a new upgrade. If it stops again, contact support."},
 		{"running", "addon_not_verified", "move the pin"},
 		{"upgrading", "", "upgradeFailure: unknown"},
 	} {

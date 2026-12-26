@@ -302,7 +302,7 @@ func upgradeStopped(c *apiKubernetesCluster, target string) error {
 	switch reason {
 	case upgradeFailureWindowEnded:
 		next = windowEndedLine(c) + " Apply again with the same version to do that."
-	case "commit_not_converged", "upgrade_path_unavailable", "cluster_record_incomplete":
+	case "commit_not_converged":
 		next = "This needs Frostmoln support; contact them before applying again."
 	case codeAddonNotVerified:
 		next = "A selected add-on's pinned version is not verified on " + target + ": move the pin (addon_versions) first, then apply again."
@@ -314,6 +314,9 @@ func upgradeStopped(c *apiKubernetesCluster, target string) error {
 		} else {
 			next = "Nothing runs " + target + " yet. Apply again to start a new upgrade."
 		}
+	}
+	if reason == "upgrade_path_unavailable" || reason == "cluster_record_incomplete" {
+		next += " If it stops again, contact support."
 	}
 	if reason == "cp_member_missing" && c.Status != statusUpgrading {
 		next += " The control plane runs short of a member until Frostmoln repairs it."
