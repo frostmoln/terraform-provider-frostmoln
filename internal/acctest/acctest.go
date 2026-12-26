@@ -23,9 +23,16 @@ var TestAccProtoV6ProviderFactories = map[string]func() (tfprotov6.ProviderServe
 }
 
 // TestAccPreCheck validates that required environment variables are set.
+//
+// FROSTMOLN_ACC_OFFLINE=1 skips every test that calls it, leaving the ones that
+// bring their own fake API: that is what CI runs on a PR. It is explicit, so a
+// live run that lost its endpoint or key fails instead of skipping green.
 func TestAccPreCheck(t *testing.T) {
 	t.Helper()
 
+	if os.Getenv("FROSTMOLN_ACC_OFFLINE") == "1" {
+		t.Skip("SKIPPING live acceptance test: FROSTMOLN_ACC_OFFLINE=1")
+	}
 	if os.Getenv("FROSTMOLN_API_ENDPOINT") == "" {
 		t.Fatal("FROSTMOLN_API_ENDPOINT must be set for acceptance tests")
 	}
@@ -36,7 +43,7 @@ func TestAccPreCheck(t *testing.T) {
 
 // TestAccPreCheckKubernetes gates the managed-K8s acceptance tests. They boot
 // real (billed) cluster VMs, so they need an explicit opt-in:
-// FROSTMOLN_TEST_KUBERNETES=1. Without it they always skip — the nightly CI
+// FROSTMOLN_TEST_KUBERNETES=1. Without it they always skip — a live
 // acceptance run must never create a cluster by accident.
 //
 // There is deliberately NO 403 probe. The `kubernetes` entitlement was retired

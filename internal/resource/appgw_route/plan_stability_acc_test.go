@@ -14,6 +14,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/plancheck"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
+	"github.com/hashicorp/terraform-plugin-testing/tfjsonpath"
 
 	"go.frostmoln.internal/terraform-provider-frostmoln/internal/acctest"
 )
@@ -228,8 +229,10 @@ func TestAccRouteHeaderValuesArePlanStableAcrossTheServerCutover(t *testing.T) {
 	})
 }
 
-// Import against a server that still returns values is clean, as it always was.
-func TestAccRouteImportAgainstALegacyServerIsClean(t *testing.T) {
+// Import against a server that still returns values never plans a replacement.
+// It does plan an in-place update: the first plan after an import always settles
+// the route's tags (tftags.FinishRead).
+func TestAccRouteImportAgainstALegacyServerPlansOnlyTheTagsUpdate(t *testing.T) {
 	startRouteAPI(t, false)
 
 	resource.Test(t, resource.TestCase{
@@ -237,11 +240,18 @@ func TestAccRouteImportAgainstALegacyServerIsClean(t *testing.T) {
 		Steps: []resource.TestStep{
 			{Config: routeConfig},
 			{
-				Config:            routeConfig,
-				ResourceName:      routeAddr,
-				ImportState:       true,
-				ImportStateKind:   resource.ImportBlockWithID,
-				ImportStateIdFunc: routeImportID,
+				Config:             routeConfig,
+				ResourceName:       routeAddr,
+				ImportState:        true,
+				ImportStateKind:    resource.ImportBlockWithID,
+				ImportStateIdFunc:  routeImportID,
+				ExpectNonEmptyPlan: true,
+				ImportPlanChecks: resource.ImportPlanChecks{
+					PreApply: []plancheck.PlanCheck{
+						plancheck.ExpectResourceAction(routeAddr, plancheck.ResourceActionUpdate),
+						plancheck.ExpectUnknownValue(routeAddr, tfjsonpath.New("tags_all")),
+					},
+				},
 			},
 		},
 	})

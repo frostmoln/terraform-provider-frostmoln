@@ -24,6 +24,7 @@ examples/  templates/  docs/        HCL examples, tfplugindocs templates, genera
 ```bash
 go build ./... && go test ./...
 TF_ACC=1 go test -v -timeout 30m ./internal/...   # acceptance, real API
+TF_ACC=1 FROSTMOLN_ACC_OFFLINE=1 go test ./internal/...   # acceptance, fake API only (CI)
 make generate                                     # docs/ via scripts/gen-docs.sh (not plain tfplugindocs)
 ```
 

@@ -17,3 +17,57 @@ jobs:
     secrets:
       CI_GITEA_TOKEN: ${{ secrets.CI_GITEA_TOKEN }}
       GITEA_TOKEN: ${{ secrets.GITEA_TOKEN }}
+
+  # The acceptance tests that bring their own fake API, run by real Terraform.
+  # The ones that need a live Frostmoln skip (FROSTMOLN_ACC_OFFLINE). Three
+  # TestAccPublicID tests download a released provider from registry.terraform.io.
+  acceptance-offline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GOPRIVATE: go.frostmoln.internal/*
+      GIT_CONFIG_GLOBAL: /tmp/.gitconfig-ci
+      GOMODCACHE: /runner-cache/go/mod
+      GOCACHE: /runner-cache/go/build
+    steps:
+      - uses: actions/checkout@v7
+      # The token is gone before the tests run: they execute a downloaded provider.
+      - name: Fetch Go modules
+        env:
+          GITEA_TOKEN: ${{ secrets.CI_GITEA_TOKEN }}
+        run: |  # pragma: allowlist secret
+          set -euo pipefail
+          trap 'rm -f /tmp/.gitconfig-ci' EXIT
+          ( umask 077; printf '[url "https://ci-runner:%s@git.sm.internal/frostmoln/"]\n  insteadOf = https://go.frostmoln.internal/\n  insteadOf = https://git.sm.internal/frostmoln/\n' "$GITEA_TOKEN" > /tmp/.gitconfig-ci )
+          go mod download
+      # Same pinned version + SHA256SUMS digest as docs.yml (rationale there).
+      # Without TF_ACC_TERRAFORM_PATH, terraform-plugin-testing would download
+      # the latest Terraform itself.
+      - name: Install Terraform
+        run: |
+          set -euo pipefail
+          # renovate: datasource=github-releases depName=hashicorp/terraform
+          TERRAFORM_VERSION=1.17.3
+          TERRAFORM_SUMS_SHA256=92ec4765278c56e0bdb4c2bfca371ecae68893987fc9d84df69d272e2732896b
+          base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"
+          zip="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/${zip}" -o "/tmp/${zip}"
+          curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" -o /tmp/terraform.sums
+          echo "${TERRAFORM_SUMS_SHA256}  /tmp/terraform.sums" | sha256sum -c -
+          ( cd /tmp && grep " ${zip}\$" terraform.sums | sha256sum -c - )
+          python3 -m zipfile -e "/tmp/${zip}" /usr/local/bin/
+          chmod +x /usr/local/bin/terraform
+          terraform version
+      - name: Run offline acceptance tests
+        shell: bash
+        run: |
+          set -euo pipefail
+          go test -v -count=1 -timeout 20m -run '^TestAcc' ./internal/... | tee /tmp/acc.log
+          # A package whose tests all skip still reports ok.
+          passed=$(grep -c '^--- PASS: TestAcc' /tmp/acc.log || true)
+          echo "${passed} tests passed"
+          [ "${passed}" -ge 40 ] || { echo "::error::expected at least 40 passing tests"; exit 1; }
+        env:
+          TF_ACC: "1"
+          TF_ACC_TERRAFORM_PATH: /usr/local/bin/terraform
+          FROSTMOLN_ACC_OFFLINE: "1"

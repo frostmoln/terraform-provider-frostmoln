@@ -62,7 +62,8 @@ resource "frostmoln_subnet" "test" {
 }
 
 resource "frostmoln_security_group" "test" {
-  name = %[6]q
+  name   = %[6]q
+  vpc_id = frostmoln_vpc.test.id
 }
 
 resource "frostmoln_security_group_rule" "ssh" {

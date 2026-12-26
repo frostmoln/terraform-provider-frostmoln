@@ -69,6 +69,8 @@ func (a *clusterAPI) handler() http.Handler {
 			write(http.StatusOK, map[string]any{"nodePools": []any{a.pool}})
 		case r.Method == http.MethodGet && p == clusterBase+"/c-1/node-pools/np-1":
 			write(http.StatusOK, a.pool)
+		case r.Method == http.MethodGet && p == clusterBase+"/c-1/persistent-volumes":
+			write(http.StatusOK, map[string]any{"volumes": []any{}})
 		case r.Method == http.MethodDelete && p == clusterBase+"/c-1":
 			cluster["status"] = "deleted"
 			a.pool["status"] = "deleted"

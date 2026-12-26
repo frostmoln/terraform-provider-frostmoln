@@ -31,8 +31,9 @@ func TestAccS3Credential_basic(t *testing.T) {
 				ImportState:       true,
 				ImportStateVerify: true,
 				// The API returns the secret only at creation, so an imported
-				// credential cannot carry it.
-				ImportStateVerifyIgnore: []string{"secret_access_key"},
+				// credential cannot carry it. created_at is more precise in the
+				// create response than in a later read.
+				ImportStateVerifyIgnore: []string{"secret_access_key", "created_at"},
 			},
 		},
 	})

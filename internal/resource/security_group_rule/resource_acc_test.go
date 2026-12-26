@@ -42,9 +42,15 @@ func testAccCheckSecurityGroupRuleDestroy(s *terraform.State) error {
 
 func testAccSecurityGroupRuleConfig(sgName string) string {
 	return fmt.Sprintf(`
+resource "frostmoln_vpc" "test" {
+  name = %q
+  cidr = "10.100.0.0/16"
+}
+
 resource "frostmoln_security_group" "test" {
   name        = %q
   description = "Acceptance test SG"
+  vpc_id      = frostmoln_vpc.test.id
 }
 
 resource "frostmoln_security_group_rule" "test" {
@@ -55,5 +61,5 @@ resource "frostmoln_security_group_rule" "test" {
   port_range_max    = 443
   remote_cidr       = "0.0.0.0/0"
 }
-`, sgName)
+`, sgName, sgName)
 }

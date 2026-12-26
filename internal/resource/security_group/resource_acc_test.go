@@ -46,9 +46,15 @@ func TestAccSecurityGroup_basic(t *testing.T) {
 
 func testAccSecurityGroupConfig(name, description string) string {
 	return fmt.Sprintf(`
+resource "frostmoln_vpc" "test" {
+  name = %q
+  cidr = "10.100.0.0/16"
+}
+
 resource "frostmoln_security_group" "test" {
   name        = %q
   description = %q
+  vpc_id      = frostmoln_vpc.test.id
 }
-`, name, description)
+`, name, name, description)
 }

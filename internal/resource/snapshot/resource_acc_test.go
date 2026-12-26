@@ -1,12 +1,15 @@
 package snapshot_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
+	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
 	"go.frostmoln.internal/terraform-provider-frostmoln/internal/acctest"
+	"go.frostmoln.internal/terraform-provider-frostmoln/internal/client"
 )
 
 func TestAccSnapshot_basic(t *testing.T) {
@@ -17,7 +20,7 @@ func TestAccSnapshot_basic(t *testing.T) {
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { acctest.TestAccPreCheck(t) },
 		ProtoV6ProviderFactories: acctest.TestAccProtoV6ProviderFactories,
-		CheckDestroy:             acctest.CheckDestroyByTenantPath("frostmoln_snapshot", "/snapshots"),
+		CheckDestroy:             testAccCheckSnapshotDestroy,
 		Steps: []resource.TestStep{
 			{
 				Config: testAccSnapshotConfig(volumeName, snapshotName),
@@ -29,6 +32,27 @@ func TestAccSnapshot_basic(t *testing.T) {
 			},
 		},
 	})
+}
+
+// A snapshot is addressed under its volume.
+func testAccCheckSnapshotDestroy(s *terraform.State) error {
+	c, err := acctest.TestClient()
+	if err != nil {
+		return err
+	}
+	for _, rs := range s.RootModule().Resources {
+		if rs.Type != "frostmoln_snapshot" {
+			continue
+		}
+		_, err := c.Get(context.Background(), c.TenantPath("/volumes/"+rs.Primary.Attributes["volume_id"]+"/snapshots/"+rs.Primary.ID), nil)
+		if err == nil {
+			return fmt.Errorf("snapshot %s still exists", rs.Primary.ID)
+		}
+		if !client.IsNotFound(err) {
+			return fmt.Errorf("unexpected error checking snapshot %s: %w", rs.Primary.ID, err)
+		}
+	}
+	return nil
 }
 
 func testAccSnapshotConfig(volumeName, snapshotName string) string {

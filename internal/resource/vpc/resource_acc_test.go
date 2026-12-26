@@ -41,6 +41,10 @@ func TestAccVPC_basic(t *testing.T) {
 				ResourceName:      resourceName,
 				ImportState:       true,
 				ImportStateVerify: true,
+				// enable_dns_hostnames is retired: null when unset, true on
+				// import. updated_at is more precise in the write response than
+				// in a later read.
+				ImportStateVerifyIgnore: []string{"enable_dns_hostnames", "updated_at"},
 			},
 		},
 	})

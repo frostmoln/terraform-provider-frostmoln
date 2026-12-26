@@ -118,8 +118,7 @@ func testAccCheckAPIKeyDestroy(s *terraform.State) error {
 func testAccAPIKeyConfig(name string) string {
 	return fmt.Sprintf(`
 resource "frostmoln_api_key" "test" {
-  name   = %q
-  scopes = ["compute:read", "storage:read"]
+  name = %q
 }
 `, name)
 }
@@ -128,7 +127,6 @@ func testAccAPIKeyExpiresConfig(name, expires string) string {
 	return fmt.Sprintf(`
 resource "frostmoln_api_key" "exp" {
   name       = %q
-  scopes     = ["compute:read"]
   expires_at = %q
 }
 `, name, expires)
