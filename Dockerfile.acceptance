@@ -1,0 +1,46 @@
+# The live acceptance tests, compiled, with a pinned Terraform (cmd/live-acceptance).
+# Built and tagged by .gitea/workflows/acceptance-image.yml. It holds no endpoint and
+# no key: the Job that runs it sets
+#   FROSTMOLN_API_ENDPOINT, FROSTMOLN_API_KEY, FROSTMOLN_API_KEY_EXPIRES_AT (RFC 3339),
+#   FROSTMOLN_TEST_IMAGE_NAME, FROSTMOLN_TEST_FLAVOR_NAME, and SSL_CERT_FILE for a private CA.
+# Runs on a read-only root filesystem; it needs a writable /tmp.
+FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
+
+RUN apk add --no-cache curl unzip
+
+# Keep version and digest together: the digest is that release's SHA256SUMS file (as in ci.yml).
+# renovate: datasource=github-releases depName=hashicorp/terraform
+ARG TERRAFORM_VERSION=1.17.3
+ARG TERRAFORM_SUMS_SHA256=92ec4765278c56e0bdb4c2bfca371ecae68893987fc9d84df69d272e2732896b
+RUN set -eu; cd /tmp; \
+    base="https://releases.hashicorp.com/terraform/${TERRAFORM_VERSION}"; \
+    zip="terraform_${TERRAFORM_VERSION}_linux_amd64.zip"; \
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSLO "${base}/${zip}"; \
+    curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL "${base}/terraform_${TERRAFORM_VERSION}_SHA256SUMS" -o sums; \
+    echo "${TERRAFORM_SUMS_SHA256}  sums" | sha256sum -c -; \
+    grep " ${zip}\$" sums | sha256sum -c -; \
+    unzip -q "${zip}" terraform -d /usr/local/bin
+
+WORKDIR /src
+COPY go.mod go.sum ./
+# Made by the CI build job (`go mod vendor`), so the image build fetches no private module.
+COPY vendor/ vendor/
+COPY . .
+ENV CGO_ENABLED=0 GOFLAGS=-mod=vendor
+RUN set -eu; mkdir -p /out/tests; \
+    go build -trimpath -o /out/live-acceptance ./cmd/live-acceptance; \
+    /out/live-acceptance -packages > /tmp/packages; \
+    while read -r pkg; do \
+      go test -c -trimpath -ldflags='-s -w' -o "/out/tests/$(echo "${pkg}" | tr / -).test" "./internal/${pkg}"; \
+    done < /tmp/packages
+
+FROM alpine:3.25@sha256:deacde40308b959536d03736c06b3d40e090189155a25fe244ec5c606cf9dc2e
+
+RUN apk add --no-cache ca-certificates && adduser -D -u 1000 -h /app acceptance
+COPY --from=builder /usr/local/bin/terraform /usr/local/bin/terraform
+COPY --from=builder /out/ /app/
+
+ENV TF_ACC=1 TF_ACC_TERRAFORM_PATH=/usr/local/bin/terraform CHECKPOINT_DISABLE=1 \
+    HOME=/tmp TEST_DIR=/app/tests TERMINATION_LOG=/dev/termination-log
+USER 1000
+ENTRYPOINT ["/app/live-acceptance"]
