@@ -63,6 +63,7 @@ type fakeTenant struct {
 	missing string // a list that answers without its field
 	outage  int    // how many lists fail first
 	stuck   string // a path whose delete is accepted and does nothing
+	onList  func(path string)
 }
 
 func (f *fakeTenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -70,6 +71,9 @@ func (f *fakeTenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer f.mu.Unlock()
 	path := strings.TrimPrefix(r.URL.Path, "/v1/tenants/t1")
 	if r.Method == http.MethodGet {
+		if f.onList != nil {
+			f.onList(path)
+		}
 		if f.outage > 0 {
 			f.outage--
 			http.Error(w, `{}`, http.StatusBadGateway)
@@ -141,7 +145,18 @@ func TestSweepReportsWhatStays(t *testing.T) {
 	f, c := newTenant(t, map[string]string{"/vpcs/p1": `{"id":"p1","name":"acctest-vpc-1"}`})
 	f.stuck = "/vpcs/p1"
 	f.missing = "/subnets"
-	left := sweep(context.Background(), c, 10*time.Millisecond, 300*time.Millisecond)
+	// Stopped in the middle of the second pass: what that one did not reach is not reported.
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	passes := 0
+	f.onList = func(path string) {
+		if path == "/subnets" {
+			if passes++; passes == 2 {
+				cancel()
+			}
+		}
+	}
+	left := sweep(ctx, c, time.Millisecond, time.Minute)
 	if !slices.Equal(left, []string{"subnets", "vpcs"}) {
 		t.Errorf("left %v", left)
 	}

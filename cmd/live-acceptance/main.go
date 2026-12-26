@@ -198,16 +198,21 @@ func leftovers(ctx context.Context, c *client.Client, path, field, key string) (
 // sweep deletes every acctest-* resource and repeats until none is listed.
 // Repeating is what handles the asynchronous deletes, the ones refused while a
 // dependant still exists, and a list that failed, so errors are only logged. It
-// returns the collections that were not seen empty by the timeout.
+// returns the collections that the last full pass did not see empty: what a pass
+// cut short by the timeout did not reach counts only if it was the first.
 func sweep(ctx context.Context, c *client.Client, interval, timeout time.Duration) []string {
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
+	var last []string
 	for {
 		var left []string
 		for _, col := range collections {
 			paths, err := leftovers(ctx, c, col.path, col.field, col.key)
 			if err != nil {
 				fmt.Printf("%.500q\n", err)
+				if ctx.Err() != nil && last != nil {
+					return last
+				}
 			}
 			if err != nil || len(paths) > 0 {
 				left = append(left, col.path)
@@ -224,6 +229,7 @@ func sweep(ctx context.Context, c *client.Client, interval, timeout time.Duratio
 		if len(left) == 0 {
 			return nil
 		}
+		last = left
 		select {
 		case <-ctx.Done():
 			return left
