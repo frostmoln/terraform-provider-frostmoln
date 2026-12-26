@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.4] - 2026-12-26
+
+### 🧪 Testing
+
+- Build an image that runs the live acceptance tests (#1021)
+- Report only real leftovers when the acceptance sweep times out (#1023)
+
 ## [0.111.3] - 2026-12-26
 
 ### 🐛 Bug Fixes
