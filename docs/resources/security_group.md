@@ -93,7 +93,7 @@ This is create-time behaviour only. The value is carried in state so plans stay 
 - `description` (String) A description of the security group, at most 1024 characters.
 - `tags` (Map of String) Tags for the security group. Merged with the provider's `default_tags` on every write (a key set here wins). Holds only the keys this configuration sets; the full set is in `tags_all`.
 - `timeouts` (Block, Optional) (see [below for nested schema](#nestedblock--timeouts))
-- `vpc_id` (String) The ID of the VPC this security group belongs to.
+- `vpc_id` (String) The ID of the VPC this security group belongs to. Required to create a group.
 
 ### Read-Only
 

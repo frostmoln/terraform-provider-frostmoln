@@ -785,3 +785,63 @@ func TestModifyPlanSilentWhenValueUnchangedOrCreating(t *testing.T) {
 		}
 	})
 }
+
+// Planning only warns, because an error would block terraform destroy. Create and
+// Update refuse before they call the platform. An imported group can have no VPC.
+func TestMissingVPCIsRefused(t *testing.T) {
+	s := sgSchema(t)
+	withVPC := func(v any) tftypes.Value {
+		vals := map[string]tftypes.Value{}
+		if err := sgStateVal("sg-1").As(&vals); err != nil {
+			t.Fatal(err)
+		}
+		vals["vpc_id"] = tftypes.NewValue(tftypes.String, v)
+		return tftypes.NewValue(sgObjectType(), vals)
+	}
+	none := tftypes.NewValue(sgObjectType(), nil)
+
+	for name, tc := range map[string]struct {
+		state, plan tftypes.Value
+		wantWarn    bool
+	}{
+		"create without vpc":       {none, withVPC(nil), true},
+		"create with empty vpc":    {none, withVPC(""), true},
+		"create with vpc":          {none, withVPC("vpc-1"), false},
+		"create with unknown vpc":  {none, withVPC(tftypes.UnknownValue), false},
+		"existing without vpc":     {withVPC(nil), withVPC(nil), false},
+		"existing, vpc_id removed": {withVPC("vpc-1"), withVPC(nil), true},
+		"destroy":                  {withVPC("vpc-1"), none, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			resp := &resource.ModifyPlanResponse{Plan: tfsdk.Plan{Schema: s, Raw: tc.plan}}
+			NewResource().(resource.ResourceWithModifyPlan).ModifyPlan(context.Background(), resource.ModifyPlanRequest{
+				Plan:  tfsdk.Plan{Schema: s, Raw: tc.plan},
+				State: tfsdk.State{Schema: s, Raw: tc.state},
+			}, resp)
+			if resp.Diagnostics.HasError() {
+				t.Errorf("planning must not fail: %v", resp.Diagnostics)
+			}
+			if got := hasWarningSummary(resp.Diagnostics, missingVPCSummary); got != tc.wantWarn {
+				t.Errorf("warning = %v, want %v: %v", got, tc.wantWarn, resp.Diagnostics)
+			}
+			if !tc.wantWarn {
+				return
+			}
+			// No client is configured: a call to the platform would panic.
+			plan, state := tfsdk.Plan{Schema: s, Raw: tc.plan}, tfsdk.State{Schema: s, Raw: tc.state}
+			var diags diag.Diagnostics
+			if tc.state.IsNull() {
+				cresp := &resource.CreateResponse{State: state}
+				NewResource().Create(context.Background(), resource.CreateRequest{Plan: plan}, cresp)
+				diags = cresp.Diagnostics
+			} else {
+				uresp := &resource.UpdateResponse{State: state}
+				NewResource().Update(context.Background(), resource.UpdateRequest{Plan: plan, State: state}, uresp)
+				diags = uresp.Diagnostics
+			}
+			if !diags.HasError() {
+				t.Error("the apply must be refused")
+			}
+		})
+	}
+}

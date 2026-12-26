@@ -677,6 +677,8 @@ var Profiles = map[string]Profile{
 		Touch:  map[string]any{"description": "touched"},
 	},
 	"frostmoln_security_group": {
+		Config: map[string]tftypes.Value{"vpc_id": Str("x")},
+		Extra:  map[string]any{"vpcId": "x"},
 		Create: "/security-groups", Member: "/security-groups/" + ObjectID, Update: http.MethodPut, Reserved: networkReserved,
 		Async: true, Touch: map[string]any{"description": "touched"},
 	},

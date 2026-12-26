@@ -56,8 +56,14 @@ check "security_group_rules_pinned" {
   }
 }
 
+resource "frostmoln_vpc" "main" {
+  name = "main"
+  cidr = "10.0.0.0/16"
+}
+
 resource "frostmoln_security_group" "app" {
   name                  = "app"
+  vpc_id                = frostmoln_vpc.main.id
   delete_default_egress = true
 }
 

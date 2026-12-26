@@ -846,7 +846,7 @@ func sgCreatePlanValue(t *testing.T, name string) tftypes.Value {
 		"id":                    tftypes.NewValue(tftypes.String, tftypes.UnknownValue),
 		"name":                  tftypes.NewValue(tftypes.String, name),
 		"description":           tftypes.NewValue(tftypes.String, nil),
-		"vpc_id":                tftypes.NewValue(tftypes.String, nil),
+		"vpc_id":                tftypes.NewValue(tftypes.String, "vpc-abc"),
 		"tags":                  tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, nil),
 		"tags_all":              tftypes.NewValue(tftypes.Map{ElementType: tftypes.String}, nil),
 		"delete_default_egress": tftypes.NewValue(tftypes.Bool, false),

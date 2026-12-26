@@ -162,10 +162,14 @@ func (r *securityGroupResource) Schema(_ context.Context, _ resource.SchemaReque
 				},
 			},
 			"vpc_id": schema.StringAttribute{
-				Description: "The ID of the VPC this security group belongs to.",
+				Description: "The ID of the VPC this security group belongs to. Required to create a group.",
 				Optional:    true,
 				PlanModifiers: []planmodifier.String{
-					stringplanmodifier.RequiresReplace(),
+					// Not when it is removed: the replacement could not be
+					// created, so Update refuses and the group survives.
+					stringplanmodifier.RequiresReplaceIf(func(_ context.Context, req planmodifier.StringRequest, resp *stringplanmodifier.RequiresReplaceIfFuncResponse) {
+						resp.RequiresReplace = !noVPC(req.PlanValue)
+					}, "Changing the VPC replaces the group.", "Changing the VPC replaces the group."),
 				},
 			},
 			"tags": schema.MapAttribute{
@@ -240,6 +244,12 @@ func (r *securityGroupResource) Create(ctx context.Context, req resource.CreateR
 	var plan SecurityGroupModel
 	resp.Diagnostics.Append(req.Plan.Get(ctx, &plan)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if noVPC(plan.VPCID) {
+		resp.Diagnostics.AddAttributeError(path.Root("vpc_id"), missingVPCSummary,
+			"A security group is created in a VPC: set vpc_id. Nothing was created.")
 		return
 	}
 
@@ -386,17 +396,39 @@ func (r *securityGroupResource) adoptCreatedObject(ctx context.Context, plan Sec
 	resp.Diagnostics.Append(resp.State.Set(ctx, &plan)...)
 }
 
+const missingVPCSummary = "Security Group Needs a VPC"
+
+func noVPC(id types.String) bool {
+	return !id.IsUnknown() && id.ValueString() == ""
+}
+
 // ModifyPlan is the plan-time control for delete_default_egress's one lie:
 // flipped on (or off) for a group that already exists, the change is a
 // documented no-op — Create-time behaviour only, Update never touches rules.
 // A schema description cannot say that during a CI apply, so the plan does.
 //
-// It also predicts tags_all (tftags.PlanTagsAll).
+// It also predicts tags_all (tftags.PlanTagsAll), and warns when vpc_id
+// is missing, which Create and Update refuse. Not an error here: terraform destroy
+// plans the missing half of a partly failed apply too, and would be blocked.
+// vpc_id stays optional for an imported group that has no VPC.
 func (r *securityGroupResource) ModifyPlan(ctx context.Context, req resource.ModifyPlanRequest, resp *resource.ModifyPlanResponse) {
 	tftags.PlanTagsAll(ctx, r.client.DefaultTags(), req, resp)
 
-	if req.State.Raw.IsNull() || req.Plan.Raw.IsNull() {
-		return // create or destroy: nothing to warn about
+	if req.Plan.Raw.IsNull() {
+		return // destroy
+	}
+	var planVPC, stateVPC types.String
+	resp.Diagnostics.Append(req.Plan.GetAttribute(ctx, path.Root("vpc_id"), &planVPC)...)
+	creating := req.State.Raw.IsNull()
+	if !creating {
+		resp.Diagnostics.Append(req.State.GetAttribute(ctx, path.Root("vpc_id"), &stateVPC)...)
+	}
+	if noVPC(planVPC) && (creating || !noVPC(stateVPC)) {
+		resp.Diagnostics.AddAttributeWarning(path.Root("vpc_id"), missingVPCSummary,
+			"A security group belongs to a VPC, so this apply will fail: set vpc_id.")
+	}
+	if creating {
+		return
 	}
 
 	var planVal, stateVal types.Bool
@@ -532,6 +564,12 @@ func (r *securityGroupResource) Update(ctx context.Context, req resource.UpdateR
 	var state SecurityGroupModel
 	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
 	if resp.Diagnostics.HasError() {
+		return
+	}
+
+	if noVPC(plan.VPCID) && !noVPC(state.VPCID) {
+		resp.Diagnostics.AddAttributeError(path.Root("vpc_id"), missingVPCSummary,
+			"A security group cannot leave its VPC: set vpc_id. Nothing was changed.")
 		return
 	}
 
