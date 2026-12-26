@@ -2,6 +2,23 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.3] - 2026-12-26
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.73 (#1011)
+- *(security_group)* Refuse a create without vpc_id before calling the platform (#1016)
+- *(kubernetes_cluster)* Invite a new apply after a refused upgrade (#1017)
+
+### 🧪 Testing
+
+- Run the offline acceptance tests on every PR and fix the live ones (#1015)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency frostmoln/workflows to v0.23.4 (#1009)
+- *(deps)* Update dependency goreleaser/goreleaser to v2.20.7 (#1013)
+
 ## [0.111.2] - 2026-12-21
 
 ### 🐛 Bug Fixes
