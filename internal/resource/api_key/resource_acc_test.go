@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"testing"
+	"time"
 
 	"github.com/hashicorp/terraform-plugin-testing/helper/resource"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
@@ -18,7 +19,7 @@ func TestAccAPIKey_basic(t *testing.T) {
 	resourceName := "frostmoln_api_key.test"
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.TestAccPreCheck(t) },
+		PreCheck:                 func() { acctest.TestAccPreCheckSession(t) },
 		ProtoV6ProviderFactories: acctest.TestAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckAPIKeyDestroy,
 		Steps: []resource.TestStep{
@@ -57,23 +58,24 @@ func TestAccAPIKey_basic(t *testing.T) {
 func TestAccAPIKey_expiresAtDate(t *testing.T) {
 	name := acctest.RandomName("apikey")
 	resourceName := "frostmoln_api_key.exp"
+	expires := time.Now().UTC().AddDate(0, 0, 30).Format(time.DateOnly)
 
 	resource.Test(t, resource.TestCase{
-		PreCheck:                 func() { acctest.TestAccPreCheck(t) },
+		PreCheck:                 func() { acctest.TestAccPreCheckSession(t) },
 		ProtoV6ProviderFactories: acctest.TestAccProtoV6ProviderFactories,
 		CheckDestroy:             testAccCheckAPIKeyDestroy,
 		Steps: []resource.TestStep{
 			{
-				Config: testAccAPIKeyExpiresConfig(name, "2027-01-01"),
+				Config: testAccAPIKeyExpiresConfig(name, expires),
 				Check: resource.ComposeAggregateTestCheckFunc(
 					resource.TestCheckResourceAttrSet(resourceName, "id"),
-					resource.TestCheckResourceAttr(resourceName, "expires_at", "2027-01-01"),
+					resource.TestCheckResourceAttr(resourceName, "expires_at", expires),
 				),
 			},
 			{
 				// Re-plan the same config: the normalized wire value must not
 				// leak back into state and cause a spurious diff.
-				Config:   testAccAPIKeyExpiresConfig(name, "2027-01-01"),
+				Config:   testAccAPIKeyExpiresConfig(name, expires),
 				PlanOnly: true,
 			},
 			{
@@ -85,7 +87,7 @@ func TestAccAPIKey_expiresAtDate(t *testing.T) {
 				ImportStateVerifyIgnore: []string{"key"},
 			},
 			{
-				Config:   testAccAPIKeyExpiresConfig(name, "2027-01-01"),
+				Config:   testAccAPIKeyExpiresConfig(name, expires),
 				PlanOnly: true,
 			},
 		},

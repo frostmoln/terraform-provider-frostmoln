@@ -12,6 +12,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-testing/helper/acctest"
 	"github.com/hashicorp/terraform-plugin-testing/terraform"
 
+	"go.frostmoln.internal/terraform-provider-frostmoln/internal/clicreds"
 	"go.frostmoln.internal/terraform-provider-frostmoln/internal/client"
 	"go.frostmoln.internal/terraform-provider-frostmoln/internal/provider"
 )
@@ -41,6 +42,22 @@ func TestAccPreCheck(t *testing.T) {
 	}
 }
 
+// TestAccPreCheckSession is TestAccPreCheck for tests that need a signed-in user, not an API
+// key: FROSTMOLN_CLI_CONFIG names the config file of an `fm auth login` session.
+func TestAccPreCheckSession(t *testing.T) {
+	t.Helper()
+
+	if os.Getenv("FROSTMOLN_ACC_OFFLINE") == "1" {
+		t.Skip("SKIPPING live acceptance test: FROSTMOLN_ACC_OFFLINE=1")
+	}
+	if os.Getenv("FROSTMOLN_CLI_CONFIG") == "" {
+		t.Fatal("FROSTMOLN_CLI_CONFIG must name an fm CLI config with a login session: an API key cannot manage API keys")
+	}
+	if os.Getenv("FROSTMOLN_API_KEY") != "" {
+		t.Fatal("FROSTMOLN_API_KEY must not be set: the provider would use it instead of the session")
+	}
+}
+
 // TestAccPreCheckKubernetes gates the managed-K8s acceptance tests. They boot
 // real (billed) cluster VMs, so they need an explicit opt-in:
 // FROSTMOLN_TEST_KUBERNETES=1. Without it they always skip — a live
@@ -64,11 +81,22 @@ func RandomName(prefix string) string {
 	return fmt.Sprintf("acctest-%s-%s", prefix, acctest.RandStringFromCharSet(8, acctest.CharSetAlphaNum))
 }
 
-// TestClient returns a configured API client using environment variables.
+// TestClient returns a configured API client using environment variables: the
+// API key, or without one the session TestAccPreCheckSession asks for.
 // Useful for out-of-band verification in acceptance tests.
 func TestClient() (*client.Client, error) {
 	endpoint := os.Getenv("FROSTMOLN_API_ENDPOINT")
 	apiKey := os.Getenv("FROSTMOLN_API_KEY")
+	if path := os.Getenv("FROSTMOLN_CLI_CONFIG"); apiKey == "" && path != "" {
+		c, err := client.NewSessionClient(clicreds.Options{Path: path})
+		if err != nil {
+			return nil, err
+		}
+		if err := c.Configure(context.Background()); err != nil {
+			return nil, fmt.Errorf("failed to configure test client: %w", err)
+		}
+		return c, nil
+	}
 	if endpoint == "" || apiKey == "" {
 		return nil, fmt.Errorf("FROSTMOLN_API_ENDPOINT and FROSTMOLN_API_KEY must be set")
 	}

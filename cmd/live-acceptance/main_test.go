@@ -19,10 +19,19 @@ import (
 // A test renamed in its package must be renamed in liveTests too, on the PR and
 // not on the next nightly run.
 func TestLiveTestsExist(t *testing.T) {
-	if len(liveTests) != 19 {
-		t.Errorf("%d live tests, want 19", len(liveTests))
+	if total != 21 {
+		t.Errorf("%d live tests, want 21", total)
 	}
+	type test struct{ pkg, name string }
+	var tests []test
 	for pkg, name := range liveTests {
+		tests = append(tests, test{pkg, name})
+	}
+	for _, name := range sessionTests {
+		tests = append(tests, test{sessionPkg, name})
+	}
+	for _, tc := range tests {
+		pkg, name := tc.pkg, tc.name
 		files, err := filepath.Glob(filepath.Join("..", "..", "internal", pkg, "*_test.go"))
 		if err != nil {
 			t.Fatal(err)
@@ -133,7 +142,7 @@ func TestSweep(t *testing.T) {
 		"/credentials/AKIAKEEP": `{"accessKeyId":"AKIAKEEP","name":"kept"}`,
 	})
 	f.outage = 2
-	if left := sweep(context.Background(), c, time.Millisecond, 10*time.Second); len(left) != 0 {
+	if left := sweep(context.Background(), c, collections, time.Millisecond, 10*time.Second); len(left) != 0 {
 		t.Fatalf("left %v", left)
 	}
 	if len(f.items) != 2 || f.items["/volumes/v2"] == "" || f.items["/credentials/AKIAKEEP"] == "" {
@@ -156,7 +165,7 @@ func TestSweepReportsWhatStays(t *testing.T) {
 			}
 		}
 	}
-	left := sweep(ctx, c, time.Millisecond, time.Minute)
+	left := sweep(ctx, c, collections, time.Millisecond, time.Minute)
 	if !slices.Equal(left, []string{"subnets", "vpcs"}) {
 		t.Errorf("left %v", left)
 	}
@@ -165,7 +174,7 @@ func TestSweepReportsWhatStays(t *testing.T) {
 func TestSweepRefusesAnUnusableID(t *testing.T) {
 	for _, id := range []string{"", ".", "..", "a/b", "a?b"} {
 		f, c := newTenant(t, map[string]string{"/vpcs/x": `{"id":"` + id + `","name":"acctest-vpc-1"}`, "/vpcs": "the collection"})
-		if left := sweep(context.Background(), c, time.Millisecond, 50*time.Millisecond); len(left) == 0 || len(f.items) != 2 {
+		if left := sweep(context.Background(), c, collections, time.Millisecond, 50*time.Millisecond); len(left) == 0 || len(f.items) != 2 {
 			t.Errorf("id %q: left %v, items %v", id, left, f.items)
 		}
 	}

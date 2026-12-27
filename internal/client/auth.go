@@ -26,6 +26,20 @@ type TokenSourceConfig struct {
 	Source *clicreds.FileSource
 }
 
+// NewSessionClient returns a client signed in with the fm CLI session that opts selects.
+func NewSessionClient(opts clicreds.Options) (*Client, error) {
+	r, err := clicreds.Resolve(opts)
+	if err != nil {
+		return nil, err
+	}
+	if r.AccessToken == "" {
+		return nil, errors.New("the fm CLI config holds no login session")
+	}
+	return NewClient(r.APIEndpoint, "", WithTokenSource(TokenSourceConfig{
+		AccessToken: r.AccessToken, RefreshToken: r.RefreshToken, ExpiresAt: r.ExpiresAt, Source: r.Bearer,
+	})), nil
+}
+
 // WithTokenSource configures the client to authenticate with an OIDC bearer
 // token, refreshing it automatically (proactively near expiry and reactively on
 // a 401) and persisting the rotated pair. Used for the fm-CLI-session auth path;

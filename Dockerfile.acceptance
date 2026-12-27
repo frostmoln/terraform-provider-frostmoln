@@ -1,7 +1,8 @@
 # The live acceptance tests, compiled, with a pinned Terraform (cmd/live-acceptance).
 # Built and tagged by .gitea/workflows/acceptance-image.yml. It holds no endpoint and
-# no key: the Job that runs it sets
+# no credential: the Job that runs it sets
 #   FROSTMOLN_API_ENDPOINT, FROSTMOLN_API_KEY, FROSTMOLN_API_KEY_EXPIRES_AT (RFC 3339),
+#   FROSTMOLN_TEST_USER_EMAIL and FROSTMOLN_TEST_USER_PASSWORD (a customer who signs in with a password only),
 #   FROSTMOLN_TEST_IMAGE_NAME, FROSTMOLN_TEST_FLAVOR_NAME, and SSL_CERT_FILE for a private CA.
 # Runs on a read-only root filesystem; it needs a writable /tmp.
 FROM golang:1.27-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder
