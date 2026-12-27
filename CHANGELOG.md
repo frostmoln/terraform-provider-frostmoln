@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.5] - 2026-12-27
+
+### 🧪 Testing
+
+- Run the two API key tests as a signed-in customer (#1025)
+
 ## [0.111.4] - 2026-12-26
 
 ### 🧪 Testing
