@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.6] - 2026-12-28
+
+### 🧪 Testing
+
+- Run the public IP test in the qa nightly (#1027)
+
 ## [0.111.5] - 2026-12-27
 
 ### 🧪 Testing
