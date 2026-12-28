@@ -47,6 +47,7 @@ var liveTests = map[string]string{
 	"resource/bucket":                         "TestAccBucket_basic",
 	"resource/bucket_cors_configuration":      "TestAccBucketCORSConfiguration_basic",
 	"resource/bucket_lifecycle_configuration": "TestAccBucketLifecycleConfiguration_basic",
+	"resource/public_ip":                      "TestAccPublicIP_basic",
 	"resource/s3_credential":                  "TestAccS3Credential_basic",
 	"resource/security_group":                 "TestAccSecurityGroup_basic",
 	"resource/security_group_rule":            "TestAccSecurityGroupRule_basic",
@@ -189,6 +190,7 @@ var sessionCollections = []collection{{"api-keys", "apiKeys", "id", "acctest-api
 // first: the JSON field the list answers in, and the item field its delete path
 // takes. Volume snapshots have no tenant-wide list; deleting the volume deletes them.
 var collections = []collection{
+	{"public-ips", "publicIps", "id", "acctest-"},
 	{"volumes", "volumes", "id", "acctest-"},
 	{"security-groups", "securityGroups", "id", "acctest-"},
 	{"subnets", "subnets", "id", "acctest-"},
@@ -219,7 +221,12 @@ func leftovers(ctx context.Context, c *client.Client, col collection) ([]string,
 	}
 	var found []string
 	for _, it := range items {
-		if name, _ := it["name"].(string); !strings.HasPrefix(name, col.prefix) {
+		name, _ := it["name"].(string)
+		if col.path == "public-ips" { // they have no name; the tests put one in this tag
+			tags, _ := it["tags"].(map[string]any)
+			name, _ = tags["acctest"].(string)
+		}
+		if !strings.HasPrefix(name, col.prefix) {
 			continue
 		}
 		id, _ := it[key].(string)

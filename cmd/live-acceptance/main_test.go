@@ -19,8 +19,8 @@ import (
 // A test renamed in its package must be renamed in liveTests too, on the PR and
 // not on the next nightly run.
 func TestLiveTestsExist(t *testing.T) {
-	if total != 21 {
-		t.Errorf("%d live tests, want 21", total)
+	if total != 22 {
+		t.Errorf("%d live tests, want 22", total)
 	}
 	type test struct{ pkg, name string }
 	var tests []test
@@ -91,6 +91,7 @@ func (f *fakeTenant) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		field := map[string]string{
 			"/volumes": "volumes", "/security-groups": "securityGroups", "/subnets": "subnets", "/vpcs": "vpcs",
 			"/sshkeys": "keys", "/buckets": "buckets", "/credentials": "credentials",
+			"/public-ips": "publicIps",
 		}[path]
 		if field == "" || path == f.missing {
 			_, _ = w.Write([]byte(`{}`))
@@ -140,12 +141,17 @@ func TestSweep(t *testing.T) {
 		"/buckets/acctest-b":    `{"name":"acctest-b"}`,
 		"/credentials/AKIA1":    `{"accessKeyId":"AKIA1","name":"acctest-cred-1"}`, // no id
 		"/credentials/AKIAKEEP": `{"accessKeyId":"AKIAKEEP","name":"kept"}`,
+		"/public-ips/i1":        `{"id":"i1","tags":{"acctest":"acctest-public-ip-1"}}`,
+		"/public-ips/i2":        `{"id":"i2","tags":{"acctest":"kept"}}`,
+		"/public-ips/i3":        `{"id":"i3"}`,
+		"/public-ips/i4":        `{"id":"i4","tags":{"other":"acctest-x"}}`,
 	})
 	f.outage = 2
 	if left := sweep(context.Background(), c, collections, time.Millisecond, 10*time.Second); len(left) != 0 {
 		t.Fatalf("left %v", left)
 	}
-	if len(f.items) != 2 || f.items["/volumes/v2"] == "" || f.items["/credentials/AKIAKEEP"] == "" {
+	if len(f.items) != 5 || f.items["/volumes/v2"] == "" || f.items["/credentials/AKIAKEEP"] == "" ||
+		f.items["/public-ips/i2"] == "" || f.items["/public-ips/i3"] == "" || f.items["/public-ips/i4"] == "" {
 		t.Errorf("after the sweep: %v", f.items)
 	}
 }
