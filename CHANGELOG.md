@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.7] - 2026-12-28
+
+### 📚 Documentation
+
+- *(image)* Correct the checksum description for raw uploads (#1031)
+
 ## [0.111.6] - 2026-12-28
 
 ### 🧪 Testing
