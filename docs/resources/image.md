@@ -43,8 +43,9 @@ Manages a customer custom image (bring-your-own-image). The provider runs the fu
 # is never sent anywhere and nothing compares it to anything. The read-only
 # `checksum` attribute is not the check either — it is an MD5 of what the
 # platform STORES, and for a qcow2 the import converts the image to raw first,
-# so it cannot equal the SHA-256 a vendor publishes. Assert the published value
-# locally, against the file itself, before the upload spends the bandwidth — the
+# so it cannot equal the checksum a vendor publishes. Assert the published value
+# locally (filesha256, or filesha512 for a vendor such as Debian that publishes
+# SHA-512), against the file itself, before the upload spends the bandwidth — the
 # precondition below does that.
 #
 # That is a check on the SOURCE. In-transit corruption is a separate failure and
@@ -180,7 +181,7 @@ resource "frostmoln_instance" "app" {
 
 ### Read-Only
 
-- `checksum` (String) The MD5 checksum of the STORED image data, set by the platform once the image is active. It is not the value to check a vendor download against: it is an MD5 while vendors publish SHA-256, and for a qcow2 upload it describes the image AFTER the import has converted it to raw, so it cannot equal a digest of source_file. (For a disk_format of "raw" there is no conversion, so only the algorithm differs.) To verify a download, compare filesha256 of the local path against the vendor's published value before you apply — see the example. The provider also checks, at upload time, that the bytes the storage edge received match the bytes it sent, and fails the apply if they do not.
+- `checksum` (String) The MD5 checksum of the STORED image data, set by the platform once the image is active. For a "raw" upload it covers the bytes of source_file, which are stored unchanged. For a qcow2 upload it describes the image AFTER the import has converted it to raw, so it cannot equal a digest of source_file. MD5 is not suitable for verifying a download: to verify one, compare filesha256 or filesha512 of the local path, whichever the vendor publishes, against the published value before you apply — see the example. The provider also checks, at upload time, that the bytes the storage edge received match the bytes it sent, and fails the apply if they do not.
 - `created_at` (String) The timestamp when the image was created.
 - `id` (String) The unique identifier of the image.
 - `min_disk_bytes` (Number) The image's true minimum root disk in bytes (1 GB = 10^9 bytes): a `min_disk_gb` of 20 is 20,401,094,656 bytes (20.40 GB). Null when the image has no minimum or the platform does not report it.

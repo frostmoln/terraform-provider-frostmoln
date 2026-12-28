@@ -16,8 +16,9 @@
 # is never sent anywhere and nothing compares it to anything. The read-only
 # `checksum` attribute is not the check either — it is an MD5 of what the
 # platform STORES, and for a qcow2 the import converts the image to raw first,
-# so it cannot equal the SHA-256 a vendor publishes. Assert the published value
-# locally, against the file itself, before the upload spends the bandwidth — the
+# so it cannot equal the checksum a vendor publishes. Assert the published value
+# locally (filesha256, or filesha512 for a vendor such as Debian that publishes
+# SHA-512), against the file itself, before the upload spends the bandwidth — the
 # precondition below does that.
 #
 # That is a check on the SOURCE. In-transit corruption is a separate failure and

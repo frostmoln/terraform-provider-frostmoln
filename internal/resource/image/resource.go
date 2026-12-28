@@ -307,13 +307,12 @@ func (r *imageResource) Schema(_ context.Context, _ resource.SchemaRequest, resp
 			},
 			"checksum": schema.StringAttribute{
 				Description: "The MD5 checksum of the STORED image data, set by the platform once the image is " +
-					"active. It is not the value to check a vendor download against: it is an MD5 while vendors " +
-					"publish SHA-256, and for a qcow2 upload it describes the image AFTER the import has " +
-					"converted it to raw, so it cannot equal a digest of source_file. (For a disk_format of " +
-					"\"raw\" there is no conversion, so only the algorithm differs.) To verify a download, " +
-					"compare filesha256 of the local path against the vendor's published value before you apply " +
-					"— see the example. The provider also checks, at upload time, that the bytes the storage " +
-					"edge received match the bytes it sent, and fails the apply if they do not.",
+					"active. For a \"raw\" upload it covers the bytes of source_file, which are stored unchanged. " +
+					"For a qcow2 upload it describes the image AFTER the import has converted it to raw, so it " +
+					"cannot equal a digest of source_file. MD5 is not suitable for verifying a download: to verify " +
+					"one, compare filesha256 or filesha512 of the local path, whichever the vendor publishes, against the published value " +
+					"before you apply — see the example. The provider also checks, at upload time, that the " +
+					"bytes the storage edge received match the bytes it sent, and fails the apply if they do not.",
 				Computed: true,
 			},
 			"visibility": schema.StringAttribute{
