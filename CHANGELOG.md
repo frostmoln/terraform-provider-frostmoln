@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.8] - 2026-12-29
+
+### 📚 Documentation
+
+- Describe the withdrawn add-on pin status (#1033)
+
 ## [0.111.7] - 2026-12-28
 
 ### 📚 Documentation
