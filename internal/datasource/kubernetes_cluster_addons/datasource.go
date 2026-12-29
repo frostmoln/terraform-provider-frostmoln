@@ -120,7 +120,9 @@ func (d *clusterAddonsDataSource) Schema(_ context.Context, _ datasource.SchemaR
 						},
 						"pinned_status": schema.StringAttribute{
 							Description: "The lifecycle status of pinned_version now (for example current, " +
-								"supported, deprecated or eol) — how a pin that went stale is noticed. Empty when " +
+								"supported, deprecated or eol) — how a pin that went stale is noticed. withdrawn means " +
+								"the platform no longer applies that version and refuses other addon changes until " +
+								"another one is pinned. Empty when " +
 								"there is no pin or the version is no longer published. New values may appear.",
 							Computed: true,
 						},

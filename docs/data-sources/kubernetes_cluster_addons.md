@@ -18,12 +18,13 @@ data "frostmoln_kubernetes_cluster_addons" "main" {
 }
 
 # Pins that went stale: the cluster keeps running them, but the version is
-# deprecated or end of life. addons is null when no version data is available
+# deprecated, end of life or withdrawn (no longer applied by the platform).
+# addons is null when no version data is available
 # (for example while the cluster is still being created).
 output "stale_addon_pins" {
   value = [
     for a in coalesce(data.frostmoln_kubernetes_cluster_addons.main.addons, []) :
-    a.key if contains(["deprecated", "eol"], a.pinned_status)
+    a.key if contains(["deprecated", "eol", "withdrawn"], a.pinned_status)
   ]
 }
 ```
@@ -46,7 +47,7 @@ Read-Only:
 
 - `applied_version` (String) The version the platform last confirmed it applied. It lags pinned_version while a change converges, and is empty when nothing is confirmed yet.
 - `key` (String) The addon's catalog key.
-- `pinned_status` (String) The lifecycle status of pinned_version now (for example current, supported, deprecated or eol) — how a pin that went stale is noticed. Empty when there is no pin or the version is no longer published. New values may appear.
+- `pinned_status` (String) The lifecycle status of pinned_version now (for example current, supported, deprecated or eol) — how a pin that went stale is noticed. withdrawn means the platform no longer applies that version and refuses other addon changes until another one is pinned. Empty when there is no pin or the version is no longer published. New values may appear.
 - `pinned_version` (String) The version the cluster is pinned to. Empty for an addon with nothing to pin.
 - `readiness` (String) Whether the addon is actually serving, as the cluster's own control plane reports it (for example ready, starting, not_ready or unknown); state converged only means an apply succeeded. Reporting only, never a gate: this provider does not wait on it. New values may appear and are stored verbatim. Empty when the platform does not report it.
 - `state` (String) How the pin and the applied version relate (for example converged, converging, removing or unsupported). New values may appear.

@@ -384,7 +384,8 @@ func (r *kubernetesClusterResource) Schema(_ context.Context, _ resource.SchemaR
 					"reconciliation period if that cannot be started. " +
 					"Only pins whose value differs from state are sent, so an addon not " +
 					"pinned here keeps whatever version it is pinned to, including a pin set outside Terraform. " +
-					"An addon being ADDED to addons without a pin gets its recommended version; an addon that " +
+					"An addon being ADDED to addons without a pin gets its recommended version, and is refused " +
+					"when it has none right now; an addon that " +
 					"is already selected keeps its current pin. After an import, or whenever state records no " +
 					"pins, every configured pin is sent. A refresh reads back the pin of each addon named here, " +
 					"so a configured pin moved outside Terraform is reported as drift and the next apply " +
