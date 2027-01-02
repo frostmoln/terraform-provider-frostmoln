@@ -2,6 +2,21 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.111.9] - 2027-01-02
+
+### 🐛 Bug Fixes
+
+- *(deps)* Update module go.frostmoln.internal/oidc to v0.3.74 (#1037)
+
+### 📚 Documentation
+
+- *(s3_credential)* Do not suggest rotating an imported credential (#1041)
+
+### ⚙️ Miscellaneous Tasks
+
+- *(deps)* Update dependency frostmoln/workflows to v0.23.5 (#1035)
+- *(deps)* Update dependency frostmoln/workflows to v0.24.0 (#1039)
+
 ## [0.111.8] - 2026-12-29
 
 ### 📚 Documentation
