@@ -15,7 +15,7 @@ on:
 
 jobs:
   image:
-    uses: frostmoln/workflows/.gitea/workflows/go-build.yml@v0.23.5
+    uses: frostmoln/workflows/.gitea/workflows/go-build.yml@v0.24.0
     with:
       image_name: frostmoln/terraform-provider-acceptance
       dockerfile: Dockerfile.acceptance
